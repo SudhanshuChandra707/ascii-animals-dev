@@ -29,7 +29,7 @@ import { angleDiff, clamp, lerp, rand, TAU } from "../math";
 import { lineGlyph } from "../renderer";
 import { inEllipse, toSegment } from "./shapes";
 
-interface Bat extends Creature {
+export interface Bat extends Creature {
   /** Wingbeat phase. */
   phase: number;
   /** How flat the wings look from above: ~0.55 at the top or bottom of the stroke → 1 level. */

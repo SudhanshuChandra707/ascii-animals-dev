@@ -33,7 +33,7 @@ import type { Pen } from "../renderer";
 /** Most neighbours a bird can watch (the Neighbours knob goes up to this). */
 const MAX_NEIGHBOURS = 12;
 
-interface Starling extends Creature {
+export interface Starling extends Creature {
   /** Wingbeat phase. */
   phase: number;
   /** The nearest neighbours it watches, found every step. */

@@ -26,7 +26,7 @@ import { INK_DARK, INK_GLASS, INK_SHIMMER, ink, type RGB } from "../ink";
 import { angleDiff, clamp, hash3, rand, smoothstep, TAU } from "../math";
 import type { Pen, Pose } from "../renderer";
 
-interface Minnow extends Creature {
+export interface Minnow extends Creature {
   /** Tail-beat phase. */
   phase: number;
   /** Smoothed turn rate, rad/s (signed). */

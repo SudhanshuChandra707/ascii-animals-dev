@@ -50,7 +50,7 @@ const SPOUT_LIFE = 1.6;
 const SINK_RATE = 0.42;
 const RISE_RATE = 0.36;
 
-interface Whale extends Creature {
+export interface Whale extends Creature {
   /** Simulated spine, head first: [x0, y0, x1, y1, …]. */
   nodes: Float32Array;
   /** Drawn spine (sim spine + stroke wave), rebuilt every frame. */

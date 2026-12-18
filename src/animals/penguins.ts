@@ -27,7 +27,7 @@ import { INK_DARK, INK_LIT, INK_SCALE, ink, type RGB } from "../ink";
 import { clamp, lerp, rand, TAU } from "../math";
 import { inEllipse, seg, toSegment } from "./shapes";
 
-interface Penguin extends Creature {
+export interface Penguin extends Creature {
   /** Step phase, radians: every π is one step, alternating feet. */
   step: number;
   /** Which step (floor(step / π)) last left a footprint. */

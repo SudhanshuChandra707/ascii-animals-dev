@@ -23,7 +23,7 @@ import { angleDiff, clamp, frac, hash3, lerp, rand, smoothstep, TAU } from "../m
 import type { Pen, Pose } from "../renderer";
 import { spotted } from "./shapes";
 
-interface Snail extends Creature {
+export interface Snail extends Creature {
   /** Crawl rhythm, in strides (the fraction is where it is in the current one). */
   stride: number;
   /** How far the head pushes out each stride, as a fraction of span. */

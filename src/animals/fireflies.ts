@@ -25,7 +25,7 @@ import type { RGB } from "../ink";
 import { clamp, frac, rand, smoothstep, TAU } from "../math";
 import type { Pen } from "../renderer";
 
-interface Firefly extends Creature {
+export interface Firefly extends Creature {
   /** Flash phase, radians; a flash starts at every whole turn. */
   phase: number;
   /** Own natural flash rate, rad/s at Blink rate 1. */
