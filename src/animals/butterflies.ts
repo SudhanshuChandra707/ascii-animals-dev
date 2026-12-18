@@ -69,7 +69,7 @@ function inLobe(l: Lobe, du: number, vw: number) {
   return true;
 }
 
-interface Butterfly extends Creature {
+export interface Butterfly extends Creature {
   /** Wingbeat phase. */
   phase: number;
   /** How flat the wings are seen from above: ~0.1 raised together → 1 spread open. */

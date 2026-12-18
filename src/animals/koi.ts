@@ -22,7 +22,7 @@ import { angleDiff, clamp, hash3, lerp, rand, smoothstep, TAU } from "../math";
 
 const NODES = 14;
 
-interface Koi extends Creature {
+export interface Koi extends Creature {
   /** Spine, head first: [x0, y0, x1, y1, …]. */
   nodes: Float32Array;
   /** Tail-beat phase. */
