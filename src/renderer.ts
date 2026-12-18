@@ -115,6 +115,15 @@ const rgb = (r: number, g: number, b: number) =>
 const pack = (r: number, g: number, b: number) =>
   (clamp(Math.round(r), 0, 255) << 16) | (clamp(Math.round(g), 0, 255) << 8) | clamp(Math.round(b), 0, 255);
 
+const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+
+/** How many colour strings to keep before starting over (colours drift with light, fog and hue). */
+const STYLE_CACHE_SIZE = 8192;
+
+/** One-character strings by char code, so drawing a glyph doesn't build a new string every time. */
+const GLYPH_STRINGS: string[] = [];
+const glyphString = (code: number) => GLYPH_STRINGS[code] ?? (GLYPH_STRINGS[code] = String.fromCharCode(code));
+
 /** The line glyph closest to a screen-space angle. */
 export function lineGlyph(angle: number) {
   let a = angle % Math.PI;
@@ -239,6 +248,11 @@ export class AsciiRenderer {
   /** Glyph colour, packed 0xRRGGBB. */
   private cellColor = new Uint32Array(0);
   private cellGlyph = new Uint16Array(0);
+  private styles = new Map<number, string>();
+  /** Scratch for drawTrail: grain cells in field order with their alpha levels, then sorted by level. */
+  private trailLevel = new Uint8Array(0);
+  private trailOrder = new Int32Array(0);
+  private trailSorted = new Int32Array(0);
 
   constructor(private canvas: HTMLCanvasElement, public tuning: Tuning) {
     const ctx = canvas.getContext("2d", { alpha: false });
@@ -318,6 +332,9 @@ export class AsciiRenderer {
       this.cellFill = new Uint32Array(n);
       this.cellColor = new Uint32Array(n);
       this.cellGlyph = new Uint16Array(n);
+      this.trailLevel = new Uint8Array(n);
+      this.trailOrder = new Int32Array(n);
+      this.trailSorted = new Int32Array(n);
     }
     this.paintBackground();
   }
@@ -421,20 +438,43 @@ export class AsciiRenderer {
     this.energyTmp = energy;
   }
 
+  /**
+   * One pass over the field works out each grain's alpha level; then the grains are drawn a level
+   * at a time (sorted by level, in cell order within each), so each level's colour is set once.
+   */
   private drawTrail(t: number) {
-    const { ctx, cols, cw, ch, energy, cellFlag } = this;
+    const { ctx, cols, cw, ch, energy, cellFlag, trailLevel: levels, trailOrder: order } = this;
     const small = Math.max(2, Math.round(cw * 0.19));
+    const counts = [0, 0, 0, 0, 0, 0];
+    let grains = 0;
+    for (let i = 0; i < energy.length; i++) {
+      const e = energy[i];
+      if (e < 0.12 || cellFlag[i] === CELL_SOLID) continue;
+      // Each grain twinkles on its own clock.
+      const twinkle = 0.75 + 0.25 * Math.sin(t * 5 + hash3(i % cols, (i / cols) | 0, 3) * 40);
+      const level = clamp(Math.floor(e * twinkle * 4 * ALPHA_LEVELS) - 1, 0, ALPHA_LEVELS - 1);
+      levels[grains] = level;
+      order[grains++] = i;
+      counts[level]++;
+    }
+    if (grains === 0) return;
+
+    // Counting sort: where each level's run starts, then drop every grain into its run.
+    const start = [0, 0, 0, 0, 0, 0];
+    for (let l = 1; l < ALPHA_LEVELS; l++) start[l] = start[l - 1] + counts[l - 1];
+    const sorted = this.trailSorted;
+    for (let k = 0; k < grains; k++) sorted[start[levels[k]]++] = order[k];
+
+    let k = 0;
     for (let level = 0; level < ALPHA_LEVELS; level++) {
+      const end = k + counts[level];
+      if (end === k) continue;
       ctx.fillStyle = this.trailStyles[level];
-      for (let i = 0; i < energy.length; i++) {
-        const e = energy[i];
-        if (e < 0.12 || cellFlag[i] === CELL_SOLID) continue;
+      for (; k < end; k++) {
+        const i = sorted[k];
         const col = i % cols;
         const row = (i / cols) | 0;
-        // Each grain twinkles on its own clock.
-        const twinkle = 0.75 + 0.25 * Math.sin(t * 5 + hash3(col, row, 3) * 40);
-        if (clamp(Math.floor(e * twinkle * 4 * ALPHA_LEVELS) - 1, 0, ALPHA_LEVELS - 1) !== level) continue;
-        const size = e > 0.6 ? small + 1 : small;
+        const size = energy[i] > 0.6 ? small + 1 : small;
         ctx.fillRect(Math.round(col * cw + cw * 0.5 - size / 2), Math.round(row * ch + ch * 0.6 - size / 2), size, size);
       }
     }
@@ -473,6 +513,9 @@ export class AsciiRenderer {
     const c1 = Math.min(cols - 1, Math.floor((p.x + R) / cw));
     const r0 = Math.max(0, Math.floor((p.y - R) / ch));
     const r1 = Math.min(rows - 1, Math.floor((p.y + R) / ch));
+    const { hueOn, hue: m } = this;
+    // The skin's light flickers six times a second.
+    const flicker = Math.floor(t * 6);
 
     for (let r = r0; r <= r1; r++) {
       for (let c = c0; c <= c1; c++) {
@@ -503,8 +546,15 @@ export class AsciiRenderer {
         const solid = center && coverage >= 0.6;
         if (!solid && cellFlag[i] === CELL_SOLID) continue;
 
-        [ir, ig, ib] = this.turn(ir, ig, ib);
-        let k = light * (1 + (hash3(c, r, Math.floor(t * 6)) - 0.5) * 0.06);
+        if (hueOn) {
+          // this.turn(), written out: it runs for every cell, and this way makes no array.
+          const sr = ir;
+          const sg = ig;
+          ir = m[0] * sr + m[1] * sg + m[2] * ib;
+          ig = m[3] * sr + m[4] * sg + m[5] * ib;
+          ib = m[6] * sr + m[7] * sg + m[8] * ib;
+        }
+        let k = light * (1 + (hash3(c, r, flicker) - 0.5) * 0.06);
         if (solid && kind === INK_SHIMMER) {
           // Iridescence: brightness rolls across the surface as it tilts and turns.
           k *= 1 - 0.4 * shimmer + shimmer * Math.sin(t * 2.2 + au * 9 + av * 6 + tilt + p.heading * 2);
@@ -566,16 +616,24 @@ export class AsciiRenderer {
         const fb = fill & 255;
         if (kind === INK_BODY) {
           set = glyphs ?? BODY_GLYPHS;
-          [gr, gg, gb] = [fr * 1.6 + 44, fg * 1.6 + 40, fb * 1.6 + 36];
+          gr = fr * 1.6 + 44;
+          gg = fg * 1.6 + 40;
+          gb = fb * 1.6 + 36;
         } else if (kind === INK_DARK) {
           set = glyphs ?? DARK_GLYPHS;
-          [gr, gg, gb] = [fr * 1.7 + 34, fg * 1.7 + 30, fb * 1.7 + 30];
+          gr = fr * 1.7 + 34;
+          gg = fg * 1.7 + 30;
+          gb = fb * 1.7 + 30;
         } else if (kind === INK_SPOT) {
           set = glyphs ?? SPOT_GLYPHS;
-          [gr, gg, gb] = [fr * 0.4, fg * 0.4, fb * 0.4];
+          gr = fr * 0.4;
+          gg = fg * 0.4;
+          gb = fb * 0.4;
         } else {
           set = glyphs ?? SCALE_RAMP;
-          [gr, gg, gb] = [fr * 0.42, fg * 0.42, fb * 0.42];
+          gr = fr * 0.42;
+          gg = fg * 0.42;
+          gb = fb * 0.42;
         }
         let glyph: number;
         if (glyphs || (kind !== INK_SCALE && kind !== INK_SHIMMER)) {
@@ -631,22 +689,44 @@ export class AsciiRenderer {
     this.cellGlyph[i] = glyph.charCodeAt(0);
   }
 
+  /** The CSS colour for a packed 0xRRGGBB, built once and reused across frames. */
+  private style(packed: number) {
+    let s = this.styles.get(packed);
+    if (s === undefined) {
+      if (this.styles.size >= STYLE_CACHE_SIZE) this.styles.clear();
+      s = "#" + HEX[packed >>> 16] + HEX[(packed >>> 8) & 255] + HEX[packed & 255];
+      this.styles.set(packed, s);
+    }
+    return s;
+  }
+
+  /**
+   * Every block first, then every glyph: two long runs of the same call, which the canvas handles
+   * faster than alternating them. Glyphs stay inside their own cell, so the picture is the same.
+   * The colour is only set when it changes from the last cell's.
+   */
   private drawCells() {
     const { ctx, cols, rows, cw, ch, cellFlag, cellFill, cellColor, cellGlyph } = this;
     const n = cols * rows;
+    let last = -1;
     for (let i = 0; i < n; i++) {
-      const flag = cellFlag[i];
-      if (!flag) continue;
-      const x = (i % cols) * cw;
-      const y = ((i / cols) | 0) * ch;
-      if (flag === CELL_SOLID) {
-        const f = cellFill[i];
-        ctx.fillStyle = rgb(f >>> 16, (f >>> 8) & 255, f & 255);
-        ctx.fillRect(x + 1, y + 1, cw - 1, ch - 1);
+      if (cellFlag[i] !== CELL_SOLID) continue;
+      const f = cellFill[i];
+      if (f !== last) {
+        ctx.fillStyle = this.style(f);
+        last = f;
       }
+      ctx.fillRect((i % cols) * cw + 1, ((i / cols) | 0) * ch + 1, cw - 1, ch - 1);
+    }
+    last = -1;
+    for (let i = 0; i < n; i++) {
+      if (!cellFlag[i]) continue;
       const g = cellColor[i];
-      ctx.fillStyle = rgb(g >>> 16, (g >>> 8) & 255, g & 255);
-      ctx.fillText(String.fromCharCode(cellGlyph[i]), x + cw / 2, y + ch / 2 + 1);
+      if (g !== last) {
+        ctx.fillStyle = this.style(g);
+        last = g;
+      }
+      ctx.fillText(glyphString(cellGlyph[i]), (i % cols) * cw + cw / 2, ((i / cols) | 0) * ch + ch / 2 + 1);
     }
   }
 }
