@@ -172,6 +172,11 @@ const STARTLE_RADIUS = 240;
  * smaller and spawn more to cover the same share of the screen.
  */
 const REFERENCE_SIZE = 160;
+/** Default reach of separate(), × the combined size of the two creatures. */
+const SEPARATE_RANGE = 0.42;
+/** Spatial grid: never more cells than this (bigger cells instead), never cells smaller than MIN_CELL px. */
+const MAX_CELLS = 4096;
+const MIN_CELL = 8;
 
 export class Flock<C extends Creature = Creature> {
   width = 0;
@@ -186,6 +191,37 @@ export class Flock<C extends Creature = Creature> {
 
   private nextId = 1;
 
+  // ── spatial grid (see rebuildGrid) ──
+  /** The creatures as they were when the grid was built; cell entries index into this. */
+  private gList: C[] = [];
+  /** Cell k holds gList[gItems[gStart[k]]] … gList[gItems[gStart[k + 1] - 1]]. */
+  private gStart = new Int32Array(2);
+  private gItems = new Int32Array(0);
+  /** Scratch: each listed creature's cell, while building. */
+  private gCellOf = new Int32Array(0);
+  private gCell = 1;
+  private gCols = 1;
+  private gRows = 1;
+  /** Largest span in the flock when the grid was built. */
+  private gMaxSpan = 0;
+  /** How far anyone may have moved since the grid was built, px: every query reaches this much further. */
+  private gSlack = 0;
+  /** Membership or positions changed in a way slack doesn't cover: rebuild before the next query. */
+  private gDirty = true;
+  /** near() calls in progress; a rebuild during one must not overwrite the arrays it is reading. */
+  private gReading = 0;
+  /** The step's dt, and the farthest anyone moved during the last step (px; -1 unknown), for the slack. */
+  private gDt = 0;
+  private gMoved = -1;
+  /** Someone queried the grid since the last step began (else the step skips measuring moves). */
+  private gAsked = false;
+  /** Where everyone was at the start of this step, to measure gMoved. */
+  private sList: C[] = [];
+  private sX = new Float64Array(0);
+  private sY = new Float64Array(0);
+  /** Creatures re-entered (teleported) this step: not counted in gMoved. */
+  private readonly jumped = new Set<Creature>();
+
   /** count pins the population, overriding tuning.density. */
   constructor(readonly animal: Animal<C>, readonly tuning: Tuning, private count?: number) {}
 
@@ -194,6 +230,7 @@ export class Flock<C extends Creature = Creature> {
     this.width = width;
     this.height = height;
     this.base = clamp(Math.min(width, height) * 0.2, 80, 190) * this.animal.scale;
+    this.gDirty = true;
     if (first) this.populate(true);
   }
 
@@ -239,11 +276,10 @@ export class Flock<C extends Creature = Creature> {
       return;
     }
     this.events.push({ x, y, radius: 6, amount: 1.4 });
-    for (const c of this.creatures) {
+    this.near(x, y, STARTLE_RADIUS, (c, dist) => {
       const dx = c.x - x;
       const dy = c.y - y;
-      const d = Math.hypot(dx, dy) || 1;
-      if (d > STARTLE_RADIUS) continue;
+      const d = dist || 1;
       const strength = 1 - d / STARTLE_RADIUS;
       if (this.animal.startle) {
         this.animal.startle(c, dx / d, dy / d, strength, this);
@@ -253,7 +289,7 @@ export class Flock<C extends Creature = Creature> {
         c.vy += (dy / d) * k;
         c.startledUntil = this.time + rand(0.6, 1.2);
       }
-    }
+    });
   }
 
   step(dt: number) {
@@ -263,8 +299,21 @@ export class Flock<C extends Creature = Creature> {
       c.depth = this.depthOf(c.roll);
       c.span = this.base * c.depth * this.tuning.size;
     }
+    this.gDt = dt;
+    // Measure this step's moves only for flocks that use neighbour queries.
+    const measure = this.gAsked;
+    this.gAsked = false;
+    this.jumped.clear();
+    if (measure) this.snapshot();
+    else this.gMoved = -1;
+    // The grid is rebuilt for this step by its first neighbour query (animals that never ask
+    // don't pay for it); positions and spans are settled by now.
+    this.gDirty = true;
     this.animal.prepare?.(this, dt);
     for (const c of this.creatures) this.animal.update(c, this, dt);
+    if (measure) this.measureMoves();
+    // Everyone has moved: a query between steps (a click, drawing) gets a fresh grid.
+    this.gDirty = true;
   }
 
   /** Add or remove individuals until the population matches the tuning. */
@@ -273,6 +322,7 @@ export class Flock<C extends Creature = Creature> {
     while (this.creatures.length > target) {
       const [c] = this.creatures.splice(Math.floor(Math.random() * this.creatures.length), 1);
       c.gone = true;
+      this.gDirty = true;
     }
     while (this.creatures.length < target) {
       const c = this.spawn();
@@ -290,6 +340,7 @@ export class Flock<C extends Creature = Creature> {
   insert(c: C) {
     const at = this.creatures.findIndex((o) => o.roll > c.roll);
     this.creatures.splice(at < 0 ? this.creatures.length : at, 0, c);
+    this.gDirty = true;
   }
 
   private spawn(): C {
@@ -336,6 +387,9 @@ export class Flock<C extends Creature = Creature> {
     c.vy = sin * cruise;
     c.bias = rand(-1, 1);
     this.animal.enter?.(c, this);
+    // A jump the grid's slack can't cover: rebuild before the next neighbour query.
+    this.jumped.add(c);
+    this.gDirty = true;
   }
 
   /** Past the downstream edges (done crossing), or lost far off any edge. */
@@ -366,18 +420,33 @@ export class Flock<C extends Creature = Creature> {
   }
 
   /** Push away from neighbours at about the same depth, within `range` × their combined size. */
-  separate(c: Creature, strength = this.tuning.separation, range = 0.42) {
+  separate(c: Creature, strength = this.tuning.separation, range = SEPARATE_RANGE) {
     if (strength <= 0) return;
-    for (const o of this.creatures) {
-      if (o === c || Math.abs(o.depth - c.depth) > 0.18) continue;
-      const ox = c.x - o.x;
-      const oy = c.y - o.y;
-      const d = Math.hypot(ox, oy);
-      const r = (c.span + o.span) * range;
-      if (d < r && d > 1e-3) {
-        const w = (1 - d / r) * strength;
-        this.acc.x += (ox / d) * w;
-        this.acc.y += (oy / d) * w;
+    this.ensureGrid();
+    // Only the cells that can hold someone within range (the farthest anyone reaches is
+    // c.span + the biggest span), widened by the slack for whoever has moved since the build.
+    // Distances use live positions, so the result matches checking every creature.
+    const reach = (c.span + this.gMaxSpan) * range + this.gSlack;
+    const { gList, gStart, gItems, gCols } = this;
+    const col0 = this.colOf(c.x - reach);
+    const col1 = this.colOf(c.x + reach);
+    const row1 = this.rowOf(c.y + reach);
+    for (let row = this.rowOf(c.y - reach); row <= row1; row++) {
+      for (let col = col0; col <= col1; col++) {
+        const cell = row * gCols + col;
+        for (let i = gStart[cell], end = gStart[cell + 1]; i < end; i++) {
+          const o = gList[gItems[i]];
+          if (o === c || o.gone || Math.abs(o.depth - c.depth) > 0.18) continue;
+          const ox = c.x - o.x;
+          const oy = c.y - o.y;
+          const d = Math.hypot(ox, oy);
+          const r = (c.span + o.span) * range;
+          if (d < r && d > 1e-3) {
+            const w = (1 - d / r) * strength;
+            this.acc.x += (ox / d) * w;
+            this.acc.y += (oy / d) * w;
+          }
+        }
       }
     }
   }
@@ -402,5 +471,147 @@ export class Flock<C extends Creature = Creature> {
   face(c: Creature, dt: number, rate = 7, angle = Math.atan2(c.vy, c.vx)) {
     const turn = rate * dt;
     c.heading += clamp(angleDiff(c.heading, angle), -turn, turn);
+  }
+
+  // ── neighbour queries ─────────────────────────────────────────────
+
+  /**
+   * Call fn(o, d) for every creature within `radius` px of (x, y), d being its distance (it may
+   * be 0, and a creature at (x, y) is included: skip it yourself when asking about one). Order is
+   * unspecified. Uses the spatial grid, so it only looks at creatures in nearby cells; positions
+   * are live, so it matches scanning `creatures` (fn may move, startle or re-enter creatures).
+   */
+  near(x: number, y: number, radius: number, fn: (o: C, d: number) => void) {
+    this.ensureGrid();
+    const reach = radius + this.gSlack;
+    const { gList, gStart, gItems, gCols } = this;
+    const col0 = this.colOf(x - reach);
+    const col1 = this.colOf(x + reach);
+    const row1 = this.rowOf(y + reach);
+    this.gReading++;
+    try {
+      for (let row = this.rowOf(y - reach); row <= row1; row++) {
+        for (let col = col0; col <= col1; col++) {
+          const cell = row * gCols + col;
+          for (let i = gStart[cell], end = gStart[cell + 1]; i < end; i++) {
+            const o = gList[gItems[i]];
+            if (o.gone) continue;
+            const d = Math.hypot(o.x - x, o.y - y);
+            if (d <= radius) fn(o, d);
+          }
+        }
+      }
+    } finally {
+      this.gReading--;
+    }
+  }
+
+  private colOf(x: number) {
+    // NaN (and anything left of the screen) lands in the first column, like rebuildGrid.
+    return x >= 0 ? Math.min(this.gCols - 1, Math.floor(x / this.gCell)) : 0;
+  }
+
+  private rowOf(y: number) {
+    return y >= 0 ? Math.min(this.gRows - 1, Math.floor(y / this.gCell)) : 0;
+  }
+
+  private ensureGrid() {
+    this.gAsked = true;
+    if (this.gDirty) this.rebuildGrid();
+  }
+
+  /**
+   * Bucket every creature into a uniform grid of square cells about as big as the farthest
+   * separate() reaches, so a neighbour query only reads the few cells around it instead of the
+   * whole flock. Off-screen creatures go in the edge cells (queries clamp the same way).
+   *
+   * Built once per step, by the step's first query. Within the step creatures keep moving but
+   * stay in the cell they were in at the build, so queries look gSlack further (twice the
+   * farthest anyone moved last step or could at their current speed); distances themselves use
+   * live positions.
+   * Anything slack can't cover (added, removed, re-entered at an edge) marks the grid dirty and
+   * the next query rebuilds it.
+   */
+  private rebuildGrid() {
+    const list = this.creatures.slice();
+    const n = list.length;
+    let maxSpan = 0;
+    let maxSpeed = 0;
+    for (const c of list) {
+      if (c.span > maxSpan) maxSpan = c.span;
+      const v = Math.hypot(c.vx, c.vy);
+      if (v > maxSpeed) maxSpeed = v;
+    }
+    // Moves not measured (the first step that queries): assume up to half the nearest's size.
+    const moved = this.gMoved >= 0 ? this.gMoved : this.base * 0.5;
+    const slack = 2 * Math.max(moved, maxSpeed * this.gDt) + 1;
+    let cell = Math.max(MIN_CELL, 2 * maxSpan * SEPARATE_RANGE + slack);
+    if (!(cell < Infinity)) cell = Math.max(1, this.width, this.height);
+    let cols = Math.max(1, Math.ceil(this.width / cell));
+    let rows = Math.max(1, Math.ceil(this.height / cell));
+    while (cols * rows > MAX_CELLS) {
+      cell *= 1.5;
+      cols = Math.max(1, Math.ceil(this.width / cell));
+      rows = Math.max(1, Math.ceil(this.height / cell));
+    }
+    this.gCell = cell;
+    this.gCols = cols;
+    this.gRows = rows;
+    this.gMaxSpan = maxSpan;
+    this.gSlack = slack;
+    this.gList = list;
+
+    // Counting sort: count per cell, prefix-sum into starts, then place.
+    const cells = cols * rows;
+    const fresh = this.gReading > 0; // a near() in progress is still reading the old arrays
+    if (fresh || this.gStart.length < cells + 1) this.gStart = new Int32Array(cells + 1);
+    else this.gStart.fill(0, 0, cells + 1);
+    if (fresh || this.gItems.length < n) {
+      this.gItems = new Int32Array(Math.max(n, 16));
+      this.gCellOf = new Int32Array(Math.max(n, 16));
+    }
+    const { gStart: start, gItems: items, gCellOf: cellOf } = this;
+    for (let i = 0; i < n; i++) {
+      const k = this.rowOf(list[i].y) * cols + this.colOf(list[i].x);
+      cellOf[i] = k;
+      start[k + 1]++;
+    }
+    // Prefix sums: start[k + 1] becomes the end of cell k.
+    for (let k = 0; k < cells; k++) start[k + 1] += start[k];
+    // Place from the back, decrementing each end, so every cell lists creatures in flock order.
+    for (let i = n - 1; i >= 0; i--) items[--start[cellOf[i] + 1]] = i;
+    // start[k + 1] has come down to the start of cell k: shift everything down one.
+    for (let k = 0; k < cells; k++) start[k] = start[k + 1];
+    start[cells] = n;
+    this.gDirty = false;
+  }
+
+  /** Remember where everyone starts the step. */
+  private snapshot() {
+    const list = this.creatures.slice();
+    if (this.sX.length < list.length) {
+      this.sX = new Float64Array(Math.max(list.length, 16));
+      this.sY = new Float64Array(Math.max(list.length, 16));
+    }
+    for (let i = 0; i < list.length; i++) {
+      this.sX[i] = list[i].x;
+      this.sY[i] = list[i].y;
+    }
+    this.sList = list;
+  }
+
+  /** How far anyone walked, swam or leapt this step (ignoring jumps back to the upstream edge). */
+  private measureMoves() {
+    const { sList, sX, sY, jumped } = this;
+    let moved = 0; // squared
+    for (let i = 0; i < sList.length; i++) {
+      const c = sList[i];
+      const dx = c.x - sX[i];
+      const dy = c.y - sY[i];
+      const d = dx * dx + dy * dy;
+      if (d > moved && !c.gone && !jumped.has(c)) moved = d;
+    }
+    // (NaN never wins the comparison; an infinite jump must not poison every later query.)
+    this.gMoved = moved < Infinity ? Math.sqrt(moved) : -1;
   }
 }
