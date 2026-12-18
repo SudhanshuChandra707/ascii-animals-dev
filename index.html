@@ -8,8 +8,9 @@
       // Only Chromium can run an SVG filter inside backdrop-filter; everyone else gets frosted glass.
       if (/Chrome\//.test(navigator.userAgent)) document.documentElement.classList.add("liquid");
     </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&family=Geist+Mono:wght@600&display=swap" rel="stylesheet" />
+    <!-- Self-hosted Geist (SIL OFL 1.1, see /fonts/OFL.txt): the canvas's mono face and the UI face. -->
+    <link rel="preload" href="/fonts/geist-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/page.css" />
   </head>
   <body>
@@ -29,10 +30,10 @@
     </div>
 
     <main class="stage">
-      <!-- Dia's mark, cut out of a screenshot (a concept redesign, not affiliated with Dia). -->
+      <!-- The mark: a glass lens over the ASCII cell grid. -->
       <div class="masthead">
-        <div class="logo" role="img" aria-label="Dia"></div>
-        <h1 class="greeting">Hello, Stephen</h1>
+        <div class="logo" role="img" aria-label="ascii animals"></div>
+        <h1 class="greeting">Hello</h1>
       </div>
       <form class="composer glass" autocomplete="off">
         <div class="composer-field">

@@ -86,4 +86,4 @@ mountChoices(
 );
 
 mountComposer();
-mountGreeting("Stephen");
+mountGreeting();

@@ -1,23 +1,147 @@
 /**
- * Page chrome shared by every scene: glass segmented choices and the chat composer.
+ * Page chrome shared by every scene: the greeting, glass segmented choices and the chat composer.
  */
-/** A greeting by the local time: "Good morning, Stephen" … "Still up, Stephen?" after 10pm. */
-export function greetingFor(name: string, date = new Date()) {
+
+/** Where the greeting's name is remembered, next to the animals' saved tweaks. */
+export const NAME_KEY = "ascii-animals:name";
+const NAME_MAX = 40;
+
+/**
+ * A greeting by the local time: "Good morning, Ada" … "Still up, Ada?" after 10pm.
+ * Without a name it's just "Good morning" … "Still up?".
+ */
+export function greetingFor(name?: string | null, date = new Date()) {
+  const who = name?.trim();
   const h = date.getHours();
-  if (h >= 5 && h < 12) return `Good morning, ${name}`;
-  if (h >= 12 && h < 17) return `Good afternoon, ${name}`;
-  if (h >= 17 && h < 22) return `Good evening, ${name}`;
-  return `Still up, ${name}?`;
+  const part = h >= 5 && h < 12 ? "morning" : h >= 12 && h < 17 ? "afternoon" : h >= 17 && h < 22 ? "evening" : "";
+  if (!part) return who ? `Still up, ${who}?` : "Still up?";
+  return who ? `Good ${part}, ${who}` : `Good ${part}`;
 }
 
-/** Greet by the time of day, and keep it current if the page stays open. Returns a function that stops it. */
-export function mountGreeting(name: string) {
-  const el = document.querySelector<HTMLElement>(".greeting");
-  if (!el) return () => {};
-  const update = () => (el.textContent = greetingFor(name));
+function readStored() {
+  try {
+    return localStorage.getItem(NAME_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** Remember `name` for the next visit; an empty name forgets it. */
+export function saveName(name: string) {
+  const clean = name.trim().slice(0, NAME_MAX);
+  try {
+    if (clean) localStorage.setItem(NAME_KEY, clean);
+    else localStorage.removeItem(NAME_KEY);
+  } catch {
+    // Storage off (private mode, blocked cookies): the name just lasts until reload.
+  }
+  return clean;
+}
+
+/**
+ * The name to greet: `?name=` in the URL (remembered, then dropped from the address bar so a later
+ * edit isn't undone on reload; `?name=` with nothing clears it), else the remembered one, else none.
+ */
+export function resolveName() {
+  const url = new URL(location.href);
+  if (url.searchParams.has("name")) {
+    const name = saveName(url.searchParams.get("name") ?? "");
+    url.searchParams.delete("name");
+    history.replaceState(history.state, "", url);
+    return name;
+  }
+  return readStored().trim().slice(0, NAME_MAX);
+}
+
+/**
+ * Greet by the time of day, and keep it current if the page stays open. Clicking the greeting edits
+ * the name in place: Enter (or clicking away) saves, Escape cancels, an empty name clears it.
+ * `fallback` is greeted when neither the URL nor storage has a name. Returns a function that stops it.
+ */
+export function mountGreeting(fallback?: string) {
+  const heading = document.querySelector<HTMLElement>(".greeting");
+  if (!heading) return () => {};
+  let current = resolveName() || fallback?.trim() || "";
+
+  const hint = document.createElement("span");
+  hint.id = "greeting-hint";
+  hint.hidden = true;
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "greeting-text";
+  button.title = "Click to set your name";
+  button.setAttribute("aria-describedby", hint.id);
+
+  const input = document.createElement("input");
+  input.className = "greeting-input";
+  input.type = "text";
+  input.maxLength = NAME_MAX;
+  input.autocomplete = "given-name";
+  input.spellcheck = false;
+  input.placeholder = "Your name";
+  input.setAttribute("aria-label", "Your name (leave empty to clear)");
+  input.hidden = true;
+
+  heading.replaceChildren(button, input);
+  heading.after(hint);
+
+  const update = () => {
+    button.textContent = greetingFor(current);
+    hint.textContent = current ? "Click to change or clear your name" : "Click to set your name";
+    button.title = hint.textContent;
+  };
+  // Grow the field with what's typed, about as wide as the greeting it stands in for.
+  const fit = () => (input.style.width = `${Math.max(input.value.length, input.placeholder.length) + 1}ch`);
+
+  let editing = false;
+  function open() {
+    editing = true;
+    input.value = current;
+    fit();
+    button.hidden = true;
+    input.hidden = false;
+    input.focus();
+    input.select();
+  }
+  function close(save: boolean) {
+    if (!editing) return;
+    editing = false;
+    if (save) current = saveName(input.value);
+    update();
+    input.hidden = true;
+    button.hidden = false;
+    button.focus({ preventScroll: true });
+  }
+
+  button.addEventListener("click", open);
+  input.addEventListener("input", fit);
+  input.addEventListener("keydown", (e) => {
+    if (e.isComposing) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      close(true);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      close(false);
+    }
+  });
+  input.addEventListener("blur", () => close(true));
+
+  // Another tab set or cleared the name.
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== NAME_KEY || editing) return;
+    current = (e.newValue ?? "").trim();
+    update();
+  };
+  window.addEventListener("storage", onStorage);
+
   update();
-  const timer = setInterval(update, 60_000);
-  return () => clearInterval(timer);
+  const timer = setInterval(() => editing || update(), 60_000);
+  return () => {
+    clearInterval(timer);
+    window.removeEventListener("storage", onStorage);
+  };
 }
 
 /** UI only: a submit fires a `chat:submit` event on the form for whatever backend gets wired up. */

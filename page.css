@@ -1,5 +1,42 @@
 /* Shared page chrome: liquid glass, animal choices, chat composer, tweak panel. */
 
+/*
+ * Geist and Geist Mono, self-hosted (SIL Open Font License 1.1, see /fonts/OFL.txt). Geist is a
+ * variable font: one file per subset covers 400 and 500. Latin loads up front, latin-ext on demand.
+ */
+@font-face {
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url(/fonts/geist-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url(/fonts/geist-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Geist Mono";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(/fonts/geist-mono-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Geist Mono";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(/fonts/geist-mono-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 :root {
   --bg: #f6f3ec;
   --text: #1b1f30;
@@ -154,7 +191,7 @@ svg { display: block; }
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--swatch) 50%, white), var(--swatch) 70%);
 }
 
-/* ── logo + chat composer (Dia's AI input layout, in liquid glass) ── */
+/* ── mark, greeting + chat composer (in liquid glass) ── */
 
 /* Shrink-wraps the composer so it stays dead centre; the logo and greeting hang above it. */
 .stage {
@@ -176,28 +213,46 @@ svg { display: block; }
   pointer-events: none;
 }
 /*
- * Dia's dome as glass: whatever swims behind it blurs (and, in Chromium, refracts) through, cut to
- * the logo's exact shape by using the logo itself as the mask, with its brushed texture laid over
- * at partial strength.
+ * The mark: a glass lens sitting on the ASCII cell grid. Whatever swims behind it blurs (and, in
+ * Chromium, refracts) through; a faint grid of cells shows inside, brightest where the light hits.
+ * The box keeps the old logo's footprint so the greeting and composer don't move.
  */
 .logo {
-  --logo-texture: 0.62;
   position: relative;
   width: 76px;
   aspect-ratio: 159 / 129;
-  -webkit-mask: url(/dia-logo.png) center / contain no-repeat;
-  mask: url(/dia-logo.png) center / contain no-repeat;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02));
+  display: grid;
+  place-items: center;
+}
+.logo::before,
+.logo::after {
+  content: "";
+  grid-area: 1 / 1;
+  width: 60px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.logo::before {
+  background:
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.55) 0 7%, rgba(255, 255, 255, 0.14) 16%, transparent 34%),
+    radial-gradient(circle at 70% 88%, rgba(140, 170, 255, 0.28), transparent 46%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.02) 58%, rgba(255, 255, 255, 0.1) 100%);
+  box-shadow:
+    inset 1px 1.5px 0 rgba(255, 255, 255, 0.45),
+    inset -1px -1.5px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 14px rgba(140, 170, 255, 0.16),
+    0 10px 28px rgba(0, 0, 0, 0.45);
   -webkit-backdrop-filter: blur(6px) saturate(160%);
   backdrop-filter: blur(6px) saturate(160%);
 }
-.liquid .logo { backdrop-filter: url(#liquid-glass) blur(6px) saturate(160%); }
-.logo::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: url(/dia-logo.png) center / contain no-repeat;
-  opacity: var(--logo-texture);
+.liquid .logo::before { backdrop-filter: url(#liquid-glass) blur(6px) saturate(160%); }
+/* The cell grid: dots at the canvas's cell pitch, fading out towards the rim and the lower right. */
+.logo::after {
+  background: radial-gradient(circle, rgba(232, 235, 247, 0.55) 0 0.9px, transparent 1.4px) 1px 1px / 6px 6px;
+  -webkit-mask: radial-gradient(circle at 38% 34%, #000 0 22%, rgba(0, 0, 0, 0.35) 46%, transparent 64%);
+  mask: radial-gradient(circle at 38% 34%, #000 0 22%, rgba(0, 0, 0, 0.35) 46%, transparent 64%);
+  mix-blend-mode: plus-lighter;
+  opacity: 0.7;
 }
 .greeting {
   margin: 0;
@@ -211,14 +266,47 @@ svg { display: block; }
   /* A halo in the background colour keeps it legible over passing animals. */
   text-shadow: 0 0 6px var(--bg), 0 0 24px var(--bg);
 }
+/* Click the greeting to set your name; it edits in place, in the same type. */
+.greeting-text,
+.greeting-input {
+  pointer-events: auto;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  text-shadow: inherit;
+}
+.greeting-text {
+  cursor: text;
+  text-decoration: underline dotted transparent;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 6px;
+  transition: text-decoration-color 0.2s;
+}
+.greeting-text:hover { text-decoration-color: rgba(232, 232, 232, 0.35); }
+.greeting-text:focus-visible,
+.greeting-input:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.35); outline-offset: 4px; }
+.greeting-input {
+  box-sizing: content-box;
+  min-width: 4ch;
+  max-width: calc(100vw - 48px);
+  text-align: center;
+  caret-color: currentColor;
+  background: rgba(6, 7, 12, 0.55);
+}
+.greeting-input::placeholder { color: rgba(232, 232, 232, 0.35); text-shadow: none; }
 
-/* Liquid glass (see .glass), with Dia's layout inside. */
+/* Liquid glass (see .glass) around a search-style prompt. */
 .composer {
   /* A softer top highlight than the other glass: the rim line and the sheen fading down from it. */
   --glass-rim: rgba(255, 255, 255, calc(0.14 * var(--edge, 1)));
   --glass-sheen: rgba(255, 255, 255, 0.04);
-  --dia-text: #ececec;
-  --dia-muted: #8d8d8d;
+  --composer-text: #ececec;
+  --composer-muted: #8d8d8d;
   position: relative;
   width: min(720px, calc(100vw - 32px));
   box-sizing: border-box;
@@ -242,7 +330,7 @@ svg { display: block; }
     var(--glass-shadow);
 }
 .composer-field { display: flex; align-items: flex-start; gap: 10px; }
-.composer-search { flex: none; margin-top: 4px; color: var(--dia-muted); }
+.composer-search { flex: none; margin-top: 4px; color: var(--composer-muted); }
 .composer textarea {
   flex: 1;
   display: block;
@@ -259,10 +347,10 @@ svg { display: block; }
   font-size: 17px;
   font-weight: 400;
   line-height: 1.55;
-  color: var(--dia-text);
-  caret-color: var(--dia-text);
+  color: var(--composer-text);
+  caret-color: var(--composer-text);
 }
-.composer textarea::placeholder { color: var(--dia-muted); }
+.composer textarea::placeholder { color: var(--composer-muted); }
 .composer-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tools { display: flex; align-items: center; gap: 10px; }
 .pill {
@@ -281,7 +369,7 @@ svg { display: block; }
   cursor: pointer;
   transition: background 0.2s, color 0.2s;
 }
-.pill:hover { background: rgba(255, 255, 255, 0.05); color: var(--dia-text); }
+.pill:hover { background: rgba(255, 255, 255, 0.05); color: var(--composer-text); }
 .icon-btn {
   width: 34px;
   height: 34px;
@@ -291,11 +379,11 @@ svg { display: block; }
   display: grid;
   place-items: center;
   background: none;
-  color: var(--dia-muted);
+  color: var(--composer-muted);
   cursor: pointer;
   transition: background 0.2s, color 0.2s;
 }
-.icon-btn:hover { background: rgba(255, 255, 255, 0.06); color: var(--dia-text); }
+.icon-btn:hover { background: rgba(255, 255, 255, 0.06); color: var(--composer-text); }
 .pill:focus-visible, .icon-btn:focus-visible, .send:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.35); outline-offset: 2px; }
 .send {
   width: 34px;
@@ -485,5 +573,5 @@ svg { display: block; }
   .tweaks { top: auto; bottom: 12px; left: 12px; right: 12px; width: auto; max-height: 70vh; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .glass, .choices .thumb, .choices button, .send, .pill, .icon-btn { transition: none; }
+  .glass, .choices .thumb, .choices button, .send, .pill, .icon-btn, .greeting-text { transition: none; }
 }
