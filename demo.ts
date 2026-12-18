@@ -48,12 +48,22 @@ function controlsFor(key: AnimalKey) {
   };
 }
 
-let tweaks = mountTweakPanel(engine, ANIMALS[animal].defaults, controlsFor(animal), { storageKey: storageKey(animal) });
+const mountTweaks = () =>
+  mountTweakPanel(engine, ANIMALS[animal].defaults, controlsFor(animal), { storageKey: storageKey(animal) });
 
-// Open in two tabs? When the other one saves tweaks for this animal, reload, so this tab never
-// writes its stale settings back over the newer ones.
+let tweaks = mountTweaks();
+
+// Open in two tabs? When the other one saves (or resets) tweaks for this animal, take them on here,
+// so this tab never writes its stale settings back over the newer ones. The panel applies whatever
+// is saved when it mounts, so start from the defaults and mount it again; the animals keep going.
 window.addEventListener("storage", (e) => {
-  if (e.key === storageKey(animal)) location.reload();
+  if (e.key !== storageKey(animal)) return;
+  const defaults = ANIMALS[animal].defaults;
+  for (const key of Object.keys(defaults)) {
+    if (engine.tuning[key] !== defaults[key]) engine.set(key, defaults[key]);
+  }
+  tweaks.destroy();
+  tweaks = mountTweaks();
 });
 
 // ── animal choices: every animal in the top bar, each with a dot of its own colour ──
@@ -66,7 +76,7 @@ mountChoices(
     animal = value as AnimalKey;
     engine.setAnimal(animal);
     tweaks.destroy();
-    tweaks = mountTweakPanel(engine, ANIMALS[animal].defaults, controlsFor(animal), { storageKey: storageKey(animal) });
+    tweaks = mountTweaks();
     try {
       localStorage.setItem(STORE + "animal", animal);
     } catch {

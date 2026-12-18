@@ -10,13 +10,14 @@ export function greetingFor(name: string, date = new Date()) {
   return `Still up, ${name}?`;
 }
 
-/** Greet by the time of day, and keep it current if the page stays open. */
+/** Greet by the time of day, and keep it current if the page stays open. Returns a function that stops it. */
 export function mountGreeting(name: string) {
   const el = document.querySelector<HTMLElement>(".greeting");
-  if (!el) return;
+  if (!el) return () => {};
   const update = () => (el.textContent = greetingFor(name));
   update();
-  setInterval(update, 60_000);
+  const timer = setInterval(update, 60_000);
+  return () => clearInterval(timer);
 }
 
 /** UI only: a submit fires a `chat:submit` event on the form for whatever backend gets wired up. */
@@ -101,17 +102,28 @@ export function mountChoices(host: HTMLElement, choices: Choice[], current: stri
     if (pick) onPick(value);
   }
 
-  host.addEventListener("keydown", (e) => {
+  const onKey = (e: KeyboardEvent) => {
     const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (at < 0 || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
     e.preventDefault();
     const next = buttons[(at + (e.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length];
     next.focus();
     select(next.dataset.value!, true);
-  });
+  };
+  host.addEventListener("keydown", onKey);
 
   select(current, false);
   // Labels change width once the webfont arrives, and when the window resizes.
-  document.fonts?.ready.then(place);
+  let mounted = true;
+  document.fonts?.ready.then(() => mounted && place());
   window.addEventListener("resize", place);
+
+  /** Take the choices off `host` and stop listening, e.g. to mount a different set. */
+  return function destroy() {
+    mounted = false;
+    window.removeEventListener("resize", place);
+    host.removeEventListener("keydown", onKey);
+    thumb.remove();
+    for (const b of buttons) b.remove();
+  };
 }

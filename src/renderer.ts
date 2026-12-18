@@ -388,18 +388,33 @@ export class AsciiRenderer {
     }
   }
 
-  /** Blur + decay so the trail drifts outward and fades. */
+  /**
+   * Blur + decay so the trail drifts outward and fades. Both scale with dt, so the trail spreads
+   * as fast on a 120 Hz screen as on a 60 Hz one (it used to blur a fixed amount per frame).
+   * Frames longer than a 60th of a second blur in 60th-of-a-second steps, which keeps it smooth.
+   */
   private diffuse(dt: number) {
+    while (dt > 1e-6) {
+      const step = Math.min(dt, 1 / 60);
+      this.diffuseStep(step);
+      dt -= step;
+    }
+  }
+
+  private diffuseStep(dt: number) {
     const { cols, rows, energy, energyTmp: tmp } = this;
     const decay = Math.exp(-dt * this.tuning.trailFade);
+    // Each neighbour's share: 1/8 per 60th of a second, as tuned (at most 1/8, since dt ≤ 1/60).
+    const share = 0.125 * dt * 60;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const i = r * cols + c;
-        const l = c > 0 ? energy[i - 1] : energy[i];
-        const rt = c < cols - 1 ? energy[i + 1] : energy[i];
-        const u = r > 0 ? energy[i - cols] : energy[i];
-        const d = r < rows - 1 ? energy[i + cols] : energy[i];
-        tmp[i] = (energy[i] * 4 + l + rt + u + d) * 0.125 * decay;
+        const e = energy[i];
+        const l = c > 0 ? energy[i - 1] : e;
+        const rt = c < cols - 1 ? energy[i + 1] : e;
+        const u = r > 0 ? energy[i - cols] : e;
+        const d = r < rows - 1 ? energy[i + cols] : e;
+        tmp[i] = (e + (l + rt + u + d - 4 * e) * share) * decay;
       }
     }
     this.energy = tmp;

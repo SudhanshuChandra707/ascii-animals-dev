@@ -213,11 +213,13 @@ export class Flock<C extends Creature = Creature> {
    * How many to keep on screen. By how much of the screen they cover, not by raw area: on a small
    * screen each one draws smaller (see base), so more of them spawn to make up for it, and a phone
    * looks as lively as a laptop. `area` is screen area per individual at the reference size.
+   * A pinned count is held to the same limits, so ?count=100000 can't freeze the page.
    */
   get target() {
     const { width: W, height: H, animal } = this;
     const shrink = (this.base / animal.scale / REFERENCE_SIZE) ** 2;
-    return this.count ?? clamp(Math.round(((W * H) / (animal.area * shrink)) * this.tuning.density), 1, animal.max ?? 200);
+    const wanted = this.count ?? Math.round(((W * H) / (animal.area * shrink)) * this.tuning.density);
+    return clamp(Math.round(wanted), 1, animal.max ?? 200);
   }
 
   depthOf(roll: number) {

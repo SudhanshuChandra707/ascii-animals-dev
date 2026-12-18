@@ -7,6 +7,8 @@ const STEP = 1 / 60;
 /** A built-in animal by name, or any Animal definition. */
 const resolve = (animal: AnimalKey | Animal<any>) => (typeof animal === "string" ? ANIMALS[animal] : animal);
 const MAX_STEPS = 4;
+/** With reduced motion, how far a click jumps ahead (0.75 s) before drawing the next still. */
+const REACTION_STEPS = 45;
 
 /**
  * Wires a Flock + AsciiRenderer to a canvas: fixed-timestep loop, resize,
@@ -148,8 +150,13 @@ export class AnimalEngine {
 
   private onPointerDown = (e: PointerEvent) => {
     // Only clicks that land on the canvas itself, not on UI floating above it.
-    if (this.reducedMotion.matches || e.target !== this.canvas) return;
+    if (e.target !== this.canvas) return;
     const rect = this.canvas.getBoundingClientRect();
     this.flock.startle(e.clientX - rect.left, e.clientY - rect.top);
+    if (this.reducedMotion.matches) {
+      // No animation: skip ahead to where the reaction leaves them and show that as the next still.
+      for (let i = 0; i < REACTION_STEPS; i++) this.flock.step(STEP);
+      this.renderer.render(this.flock, STEP);
+    }
   };
 }

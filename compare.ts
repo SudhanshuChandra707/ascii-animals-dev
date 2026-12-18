@@ -40,10 +40,12 @@ if (!set) {
 
   // The ideas bar is rebuilt for each set.
   let pickIdea: (i: number) => void = () => {};
+  let unmountIdeas = () => {};
   const mountIdeas = () => {
+    unmountIdeas();
     ideasBar.replaceChildren();
     const list = CANDIDATES[set];
-    mountChoices(
+    unmountIdeas = mountChoices(
       ideasBar,
       list.map((c, i) => ({ value: String(i), label: `<b>${letter(i)}</b>${c.animal.label}`, swatch: swatchOf(c.animal.swatch) })),
       String(idea),
