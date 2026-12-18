@@ -19,7 +19,7 @@ import { inEllipse, spotted, toSegment } from "./shapes";
 const EYE: RGB = [14, 10, 10];
 const GLINT: RGB = [255, 252, 246];
 
-interface Crab extends Creature {
+export interface Crab extends Creature {
   running: boolean;
   /** When the current burst or pause ends. */
   until: number;

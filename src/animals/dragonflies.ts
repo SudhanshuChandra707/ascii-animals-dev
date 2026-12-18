@@ -24,7 +24,7 @@ import { INK_DARK, INK_GLASS, INK_GLOW, INK_LIT, ink, type RGB } from "../ink";
 import { frac, hash3, rand, TAU } from "../math";
 import { lineGlyph, type Pen } from "../renderer";
 
-interface Dragonfly extends Creature {
+export interface Dragonfly extends Creature {
   /** Wingbeat phase. */
   phase: number;
   mode: "hover" | "dart" | "cruise";

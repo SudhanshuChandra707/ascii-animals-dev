@@ -9,6 +9,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "compare.ts", "demo.ts", "panel.ts", "ui.ts"],
-  "exclude": ["src/react.tsx"]
+  "include": ["src", "test", "compare.ts", "demo.ts", "panel.ts", "ui.ts", "vite.lib.config.ts", "vitest.config.ts"]
 }

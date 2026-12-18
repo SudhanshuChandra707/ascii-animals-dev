@@ -2,16 +2,56 @@
   "name": "ascii-animals",
   "version": "0.1.0",
   "private": true,
+  "description": "Animals drawn as ASCII on a canvas: butterflies, koi, jellyfish and more, crossing the screen as a living background.",
   "license": "MIT",
   "type": "module",
-  "main": "src/index.ts",
+  "main": "./dist-lib/index.js",
+  "module": "./dist-lib/index.js",
+  "types": "./dist-lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist-lib/index.d.ts",
+      "import": "./dist-lib/index.js"
+    },
+    "./react": {
+      "types": "./dist-lib/react.d.ts",
+      "import": "./dist-lib/react.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist-lib",
+    "src",
+    "!src/animals/candidates.ts"
+  ],
+  "sideEffects": false,
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "tsc --noEmit"
+    "build:lib": "vite build -c vite.lib.config.ts && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepack": "npm run build:lib"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/react": "^19.3.4",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "react": "^19.3.1",
     "typescript": "^5.6.0",
-    "vite": "^6.0.0"
+    "typescript-eslint": "^8.76.0",
+    "vite": "^6.0.0",
+    "vitest": "^5.1.2"
   }
 }
