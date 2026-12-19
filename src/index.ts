@@ -1,7 +1,8 @@
 export { ANIMAL_KEYS, ANIMALS, type AnimalKey } from "./animals";
 export { AnimalEngine, type EngineEvents, type EngineOptions, type EngineStats, type SceneAnimal } from "./engine";
 export { SHARED_CONTROLS, SHARED_TUNING, type Animal, type ControlGroup, type CursorMode, type KnobSpec, type Tuning } from "./flock";
-export { AsciiRenderer, paintGrid, type Overlay, type Theme } from "./renderer";
+export { AsciiRenderer, CellRenderer, paintGrid, type Overlay, type Theme } from "./renderer";
+export { TerminalRenderer, TerminalScene, type ColorMode, type TerminalPick } from "./terminal";
 export { SCENE_KEYS, SCENES, type Scene, type SceneKey, type SceneMember } from "./scenes";
 export { Weather, type WeatherKind } from "./weather";
 export { QUALITY_DEFAULTS, QualityGovernor, type QualityOptions } from "./quality";

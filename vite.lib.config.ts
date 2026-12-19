@@ -26,7 +26,7 @@ export default defineConfig({
     minify: false,
     sourcemap: true,
     lib: {
-      entry: { index: "src/index.ts", react: "src/react.tsx" },
+      entry: { index: "src/index.ts", react: "src/react.tsx", cli: "src/cli.ts" },
       formats: ["es"],
     },
     rollupOptions: {
@@ -35,7 +35,8 @@ export default defineConfig({
         preserveModules: true,
         preserveModulesRoot: "src",
         entryFileNames: "[name].js",
-        banner: (chunk) => (chunk.name === "react" ? '"use client";' : ""),
+        // react.js is a client component; cli.js is the `ascii-animals` command.
+        banner: (chunk) => (chunk.name === "react" ? '"use client";' : chunk.name === "cli" ? "#!/usr/bin/env node" : ""),
       },
     },
   },

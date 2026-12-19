@@ -75,6 +75,8 @@ interface Layer {
   energy: Float32Array;
   energyTmp: Float32Array;
   trailStyles: string[];
+  /** The trail's colour, hue shift applied (what trailStyles are made of). */
+  trailRGB: RGB;
   hue: number[];
   hueOn: boolean;
 }
@@ -305,6 +307,7 @@ export class CellRenderer {
       energy: new Float32Array(n),
       energyTmp: new Float32Array(n),
       trailStyles: [],
+      trailRGB: [0, 0, 0],
       hue: hueMatrix(0),
       hueOn: false,
     };
@@ -368,7 +371,7 @@ export class CellRenderer {
     this.use(layer);
     layer.hue = this.hue = hueMatrix(layer.tuning.hueShift);
     layer.hueOn = this.hueOn = layer.tuning.hueShift % 360 !== 0;
-    const [r, g, b] = this.turn(base[0], base[1], base[2]);
+    const [r, g, b] = (layer.trailRGB = this.turn(base[0], base[1], base[2]));
     layer.trailStyles = [];
     for (let l = 0; l < ALPHA_LEVELS; l++) {
       layer.trailStyles.push(`rgba(${r},${g},${b},${((palette.trailAlpha * (l + 1)) / ALPHA_LEVELS).toFixed(3)})`);
