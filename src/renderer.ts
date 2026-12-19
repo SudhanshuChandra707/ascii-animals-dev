@@ -52,6 +52,13 @@ const CELL_SOLID = 1;
 /** A bare glyph: soft edges, glows, lines, dots. */
 const CELL_SOFT = 2;
 
+/** How glyphs are drawn (see AsciiRenderer.glyphMode). */
+export type GlyphMode = "text" | "atlas";
+/** Slots per row of the glyph atlas. */
+const ATLAS_COLS = 16;
+/** Glyphs beyond ASCII that animals draw, put in the atlas from the start. */
+const ATLAS_EXTRA = "●•·§°∙○◦";
+
 // Sub-cell sample offsets for anti-aliased silhouettes.
 const SUBSAMPLES = [0.25, 0.3, 0.75, 0.3, 0.25, 0.72, 0.75, 0.72];
 
@@ -826,6 +833,26 @@ export class AsciiRenderer extends CellRenderer {
   private width = 0;
   private height = 0;
   private fontFamily = "ui-monospace, Menlo, monospace";
+  /**
+   * How glyphs are drawn: "text" draws each with fillText (the reference look); "atlas" stamps
+   * glyphs pre-drawn into an image and colours them in one pass, which is much cheaper where text
+   * drawing is slow (phones), at the cost of slightly different anti-aliasing.
+   */
+  glyphMode: GlyphMode = "text";
+  /** Atlas mode: each glyph once, white on transparent, one cell-sized slot apiece. */
+  private atlas: HTMLCanvasElement | null = null;
+  private atlasCtx: CanvasRenderingContext2D | null = null;
+  /** Char code → slot in the atlas. */
+  private atlasSlots = new Map<number, number>();
+  /** What the atlas was drawn for (font, cell size, dpr); anything else means drawing it again. */
+  private atlasKey = "";
+  /** The atlas as an ImageBitmap: drawing from a bitmap is much cheaper than from a canvas. */
+  private atlasBitmap: ImageBitmap | null = null;
+  /** Glyphs were added since the bitmap was taken. */
+  private atlasDirty = false;
+  /** Atlas mode: the frame's glyphs, stamped then coloured, before going onto the canvas. */
+  private glyphLayer: HTMLCanvasElement | null = null;
+  private glyphCtx: CanvasRenderingContext2D | null = null;
 
   /**
    * Caps tuning.detail (auto quality lowers it to keep the frame rate up). Call resize() after
@@ -848,6 +875,11 @@ export class AsciiRenderer extends CellRenderer {
     this.ctx = ctx;
     this.bg = document.createElement("canvas");
     this.setTheme("light");
+  }
+
+  /** Draw the atlas's glyphs again (e.g. once a webfont has loaded, as they were drawn in the fallback). */
+  invalidateGlyphs() {
+    this.atlasKey = "";
   }
 
   setFontFamily(family: string) {
@@ -992,6 +1024,11 @@ export class AsciiRenderer extends CellRenderer {
    */
   private drawCells() {
     const { ctx, cols, rows, cw, ch, cellFlag, cellFill, cellColor, cellGlyph } = this;
+    if (this.glyphMode === "atlas") {
+      this.drawBlocks();
+      this.drawGlyphsFromAtlas();
+      return;
+    }
     const n = cols * rows;
     let last = -1;
     for (let i = 0; i < n; i++) {
@@ -1013,5 +1050,145 @@ export class AsciiRenderer extends CellRenderer {
       }
       ctx.fillText(glyphString(cellGlyph[i]), (i % cols) * cw + cw / 2, ((i / cols) | 0) * ch + ch / 2 + 1);
     }
+  }
+
+  /** The blocks of colour under solid cells (the first half of drawCells). */
+  private drawBlocks() {
+    const { ctx, cols, rows, cw, ch, cellFlag, cellFill } = this;
+    const n = cols * rows;
+    let last = -1;
+    for (let i = 0; i < n; i++) {
+      if (cellFlag[i] !== CELL_SOLID) continue;
+      const f = cellFill[i];
+      if (f !== last) {
+        ctx.fillStyle = this.style(f);
+        last = f;
+      }
+      ctx.fillRect((i % cols) * cw + 1, ((i / cols) | 0) * ch + 1, cw - 1, ch - 1);
+    }
+  }
+
+  /** Slot size in device px. */
+  private get slotW() {
+    return Math.ceil(this.cw * this.dpr);
+  }
+
+  private get slotH() {
+    return Math.ceil(this.ch * this.dpr);
+  }
+
+  /** Start the atlas afresh when the font, the cell size or the pixel ratio has changed. */
+  private ensureAtlas(font: string) {
+    const key = `${font}|${this.cw}|${this.ch}|${this.dpr}`;
+    if (key === this.atlasKey && this.atlasCtx) return;
+    this.atlasKey = key;
+    this.atlasSlots.clear();
+    this.atlas ??= document.createElement("canvas");
+    this.atlas.width = this.slotW * ATLAS_COLS;
+    this.atlas.height = this.slotH * 8;
+    this.atlasCtx = this.atlas.getContext("2d");
+    // Every printable ASCII glyph and the few others animals use, up front: one bitmap serves.
+    for (let c = 33; c < 127; c++) this.slotOf(c, font);
+    for (const c of ATLAS_EXTRA) this.slotOf(c.charCodeAt(0), font);
+    this.atlasDirty = true;
+  }
+
+  /** Freeze the atlas into a bitmap to draw from (where the browser can do it synchronously). */
+  private snapshotAtlas() {
+    this.atlasDirty = false;
+    this.atlasBitmap?.close();
+    this.atlasBitmap = null;
+    if (typeof OffscreenCanvas === "undefined") return;
+    const copy = new OffscreenCanvas(this.atlas!.width, this.atlas!.height);
+    const g = copy.getContext("2d");
+    if (!g) return;
+    g.drawImage(this.atlas!, 0, 0);
+    this.atlasBitmap = copy.transferToImageBitmap();
+  }
+
+  /** The glyph's slot, drawing it into the atlas the first time (growing the atlas if it's full). */
+  private slotOf(code: number, font: string) {
+    let slot = this.atlasSlots.get(code);
+    if (slot !== undefined) return slot;
+    const atlas = this.atlas!;
+    let g = this.atlasCtx!;
+    const { slotW, slotH, dpr } = this;
+    slot = this.atlasSlots.size;
+    if ((Math.floor(slot / ATLAS_COLS) + 1) * slotH > atlas.height) {
+      // Full: double its height, keeping what's drawn.
+      const old = document.createElement("canvas");
+      old.width = atlas.width;
+      old.height = atlas.height;
+      old.getContext("2d")!.drawImage(atlas, 0, 0);
+      atlas.height *= 2;
+      g = this.atlasCtx = atlas.getContext("2d")!;
+      g.drawImage(old, 0, 0);
+    }
+    this.atlasSlots.set(code, slot);
+    this.atlasDirty = true;
+    const x = (slot % ATLAS_COLS) * slotW;
+    const y = Math.floor(slot / ATLAS_COLS) * slotH;
+    // The same font, size and place in the cell as fillText in text mode, in white.
+    g.setTransform(dpr, 0, 0, dpr, x, y);
+    g.font = font;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillStyle = "#fff";
+    g.fillText(glyphString(code), this.cw / 2, this.ch / 2 + 1);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    return slot;
+  }
+
+  /**
+   * Atlas mode: stamp every glyph's white mask onto the glyph layer, colour each in place
+   * ("source-atop" keeps a fill only where the mask is, and leaves everything else alone), then
+   * lay the layer over the canvas. Two cheap image and rectangle calls per glyph instead of one
+   * text call.
+   */
+  private drawGlyphsFromAtlas() {
+    const { ctx, cols, rows, cw, ch, dpr, cellFlag, cellColor, cellGlyph, canvas } = this;
+    const font = ctx.font;
+    this.ensureAtlas(font);
+    const layer = (this.glyphLayer ??= document.createElement("canvas"));
+    if (layer.width !== canvas.width || layer.height !== canvas.height) {
+      layer.width = canvas.width;
+      layer.height = canvas.height;
+      this.glyphCtx = null;
+    }
+    const g = (this.glyphCtx ??= layer.getContext("2d"));
+    if (!g) return;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = "source-over";
+    g.clearRect(0, 0, layer.width, layer.height);
+    const { slotW, slotH, atlasSlots } = this;
+    const n = cols * rows;
+    // A glyph the atlas hasn't seen yet (rare: it starts with all of ASCII) joins it first.
+    for (let i = 0; i < n; i++) if (cellFlag[i] && !atlasSlots.has(cellGlyph[i])) this.slotOf(cellGlyph[i], font);
+    if (this.atlasDirty) this.snapshotAtlas();
+    const source = this.atlasBitmap ?? this.atlas!;
+    for (let i = 0; i < n; i++) {
+      if (!cellFlag[i]) continue;
+      const slot = atlasSlots.get(cellGlyph[i])!;
+      g.drawImage(
+        source,
+        (slot % ATLAS_COLS) * slotW, Math.floor(slot / ATLAS_COLS) * slotH, slotW, slotH,
+        (i % cols) * cw * dpr, ((i / cols) | 0) * ch * dpr, slotW, slotH,
+      );
+    }
+    g.globalCompositeOperation = "source-atop";
+    let last = -1;
+    for (let i = 0; i < n; i++) {
+      if (!cellFlag[i]) continue;
+      const c = cellColor[i];
+      if (c !== last) {
+        g.fillStyle = this.style(c);
+        last = c;
+      }
+      g.fillRect((i % cols) * cw * dpr, ((i / cols) | 0) * ch * dpr, slotW, slotH);
+    }
+    g.globalCompositeOperation = "source-over";
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(layer, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 }

@@ -1,8 +1,8 @@
 import { ANIMALS, type AnimalKey } from "./animals";
 import { Flock, type Animal, type Cursor, type CursorMode, type Tuning } from "./flock";
 import { GifEncoder } from "./gif";
-import { QualityGovernor } from "./quality";
-import { AsciiRenderer, type Theme } from "./renderer";
+import { pickGlyphMode, QualityGovernor } from "./quality";
+import { AsciiRenderer, type GlyphMode, type Theme } from "./renderer";
 import { Weather, type WeatherKind } from "./weather";
 
 const STEP = 1 / 60;
@@ -28,6 +28,8 @@ export type SceneAnimal =
   | AnimalKey
   | Animal<any>
   | { animal: AnimalKey | Animal<any>; tuning?: Partial<Tuning>; share?: number };
+
+export type GlyphSetting = GlyphMode | "auto";
 
 export interface EngineStats {
   /** Smoothed frames per second. */
@@ -58,6 +60,13 @@ export interface EngineOptions {
   autoQuality?: boolean;
   /** Draw at most this many frames a second (e.g. 30 to save battery); 0, the default, is uncapped. */
   maxFps?: number;
+  /**
+   * How glyphs are drawn: "text" (each with fillText, the reference look), "atlas" (pre-drawn
+   * glyphs stamped and coloured in one pass, for browsers where that's faster) or "auto" (the
+   * default): text on computers; on phones and tablets (a coarse pointer) it times a moment of
+   * each and keeps the atlas only if it's clearly faster there.
+   */
+  glyphs?: GlyphSetting;
   cursor?: CursorMode;
   /** 0–2, 1 by default. */
   cursorStrength?: number;
@@ -100,6 +109,9 @@ export class AnimalEngine {
   private readonly quality = new QualityGovernor();
   /** Frame cap (0: none). */
   private cap = 0;
+  private glyphSetting: GlyphSetting = "auto";
+  /** Auto on a touch device: timing each way of drawing glyphs, frame by frame. */
+  private glyphTrial: { frames: number; text: number[]; atlas: number[] } | null = null;
   private smoothFps = 0;
   private smoothMs = 0;
   private statsAt = 0;
@@ -120,6 +132,7 @@ export class AnimalEngine {
       tuning,
       autoQuality = false,
       maxFps = 0,
+      glyphs = "auto",
       cursor = "off",
       cursorStrength = 1,
       weather = "clear",
@@ -134,6 +147,7 @@ export class AnimalEngine {
     this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     this.quality.setEnabled(autoQuality);
     this.maxFps = maxFps;
+    this.useGlyphs(glyphs);
     this.cursorState.mode = cursor;
     this.cursorState.strength = cursorStrength;
     if (weather !== "clear") this.applyWeather(weather);
@@ -157,6 +171,8 @@ export class AnimalEngine {
     this.resize();
     // Canvas text can't trigger a webfont load; once the mono face is in, redraw.
     document.fonts?.load(`600 16px ${getComputedStyle(canvas).fontFamily}`).then(() => {
+      // Atlas glyphs drawn before the font arrived are the fallback's: draw them again.
+      this.renderer.invalidateGlyphs();
       if (!this.disposed && this.reducedMotion.matches) this.drawStill();
     });
     this.schedule();
@@ -332,6 +348,44 @@ export class AnimalEngine {
 
   get stats(): EngineStats {
     return { fps: this.smoothFps, frameMs: this.smoothMs, detail: this.renderer.detail, density: this.quality.density };
+  }
+
+  /** How glyphs are drawn, as asked for ("auto" included); see glyphMode for what's in use. */
+  get glyphs(): GlyphSetting {
+    return this.glyphSetting;
+  }
+
+  set glyphs(setting: GlyphSetting) {
+    this.useGlyphs(setting);
+    if (this.reducedMotion.matches) this.drawStill();
+  }
+
+  private useGlyphs(setting: GlyphSetting) {
+    this.glyphSetting = setting;
+    this.renderer.glyphMode = setting === "auto" ? "text" : setting;
+    // Computers keep text; a touch device tries both and keeps the faster (see trialGlyphs).
+    this.glyphTrial = setting === "auto" && matchMedia("(pointer: coarse)").matches ? { frames: 0, text: [], atlas: [] } : null;
+  }
+
+  /**
+   * One frame of the auto trial: after a warm-up, 40 frames drawn with text, a short warm-up for
+   * the atlas, 40 frames with the atlas, then whichever was clearly faster (pickGlyphMode).
+   */
+  private trialGlyphs(renderMs: number) {
+    const t = this.glyphTrial!;
+    const f = t.frames++;
+    if (f >= 30 && f < 70) t.text.push(renderMs);
+    else if (f === 70) this.renderer.glyphMode = "atlas";
+    else if (f >= 80 && f < 120) t.atlas.push(renderMs);
+    else if (f >= 120) {
+      this.renderer.glyphMode = pickGlyphMode(t.text, t.atlas);
+      this.glyphTrial = null;
+    }
+  }
+
+  /** How glyphs are being drawn right now: "text" or "atlas". */
+  get glyphMode(): GlyphMode {
+    return this.renderer.glyphMode;
   }
 
   /** Frames a second it draws at most; 0 is as fast as the display goes. */
@@ -535,7 +589,9 @@ export class AnimalEngine {
       steps++;
     }
     if (steps === MAX_STEPS) this.acc = 0;
+    const renderStart = performance.now();
     this.renderer.render(this.flocks, dt);
+    if (this.glyphTrial) this.trialGlyphs(performance.now() - renderStart);
     // Gaps over a second (a background tab) aren't frame rate.
     if (gap < 1) this.track(gap, performance.now() - start);
     this.raf = requestAnimationFrame(this.frame);

@@ -16,6 +16,7 @@ import {
   Soundscape,
   type AnimalKey,
   type CursorMode,
+  type GlyphSetting,
   type PresetKey,
   type KnobSpec,
   type SceneKey,
@@ -93,14 +94,17 @@ interface Prefs {
   /** Cap the frame rate at 30: always, only on a low battery that isn't charging, or never. */
   batterySaver: BatterySaver;
   volume: number;
+  /** Glyphs drawn as text, from an atlas, or whichever suits the device. */
+  glyphs: GlyphSetting;
 }
+const GLYPH_SETTINGS: GlyphSetting[] = ["auto", "text", "atlas"];
 
 type BatterySaver = "off" | "low" | "on";
 const SAVERS: BatterySaver[] = ["off", "low", "on"];
 /** The frame rate the battery saver caps it at. */
 const SAVER_FPS = 30;
 
-const PREF_DEFAULTS: Prefs = { cursor: "off", cursorStrength: 1, weather: "clear", autoQuality: false, batterySaver: "off", volume: 0.6 };
+const PREF_DEFAULTS: Prefs = { cursor: "off", cursorStrength: 1, weather: "clear", autoQuality: false, batterySaver: "off", volume: 0.6, glyphs: "auto" };
 const CURSOR_MODES: CursorMode[] = ["off", "follow", "avoid"];
 const WEATHERS: WeatherKind[] = ["clear", "rain", "snow"];
 
@@ -119,6 +123,7 @@ function loadPrefs(): Prefs {
     autoQuality: typeof raw.autoQuality === "boolean" ? raw.autoQuality : PREF_DEFAULTS.autoQuality,
     batterySaver: SAVERS.includes(raw.batterySaver as BatterySaver) ? (raw.batterySaver as BatterySaver) : PREF_DEFAULTS.batterySaver,
     volume: num(raw.volume, 0, 1, PREF_DEFAULTS.volume),
+    glyphs: GLYPH_SETTINGS.includes(raw.glyphs as GlyphSetting) ? (raw.glyphs as GlyphSetting) : PREF_DEFAULTS.glyphs,
   };
 }
 
@@ -168,6 +173,8 @@ const engine = new AnimalEngine(canvas, {
   cursorStrength: prefs.cursorStrength,
   weather,
   autoQuality: prefs.autoQuality,
+  // ?glyphs=atlas (or text) tries one for this visit.
+  glyphs: GLYPH_SETTINGS.includes(params.get("glyphs") as GlyphSetting) ? (params.get("glyphs") as GlyphSetting) : prefs.glyphs,
 });
 // For poking at it from the console.
 (window as unknown as { engine: AnimalEngine }).engine = engine;
@@ -431,6 +438,18 @@ function sceneControls(): [string, Control[]][] {
       },
     },
     {
+      kind: "select",
+      label: "Glyphs",
+      hint: "How the characters are drawn. Text draws each one (sharpest). Atlas stamps pre-drawn ones, much faster on phones and tablets, with slightly softer edges. Auto uses the atlas on phones and tablets and text on computers.",
+      options: [{ value: "auto", label: "Auto" }, { value: "text", label: "Text" }, { value: "atlas", label: "Atlas" }],
+      get: () => engine.glyphs,
+      set: (v) => {
+        engine.glyphs = v as GlyphSetting;
+        prefs.glyphs = engine.glyphs;
+        savePrefs();
+      },
+    },
+    {
       kind: "toggle",
       label: "Auto quality",
       hint: "When the frame rate stays low, use bigger cells and then fewer animals; give them back when there's room. Changing Density or ASCII detail yourself takes that knob back.",
@@ -452,7 +471,8 @@ function sceneControls(): [string, Control[]][] {
         unsubscribe.push(
           engine.on("stats", (s) => {
             const cut = s.density < 1 ? ` · ×${s.density.toFixed(1)}` : "";
-            out.textContent = `${Math.round(s.fps)} fps · ${s.frameMs.toFixed(1)} ms · ${s.detail.toFixed(2)}${cut}`;
+            const atlas = engine.glyphMode === "atlas" ? " · atlas" : "";
+            out.textContent = `${Math.round(s.fps)} fps · ${s.frameMs.toFixed(1)} ms · ${s.detail.toFixed(2)}${cut}${atlas}`;
           }),
         );
       },

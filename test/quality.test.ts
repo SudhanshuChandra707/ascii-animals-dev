@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { QualityGovernor } from "../src/quality";
+import { pickGlyphMode, QualityGovernor } from "../src/quality";
 
 /** Feed `seconds` of frames at `fps` (sampled at 60 Hz) starting at `t`; returns the end time. */
 function run(q: QualityGovernor, t: number, seconds: number, fps: number, detail = 1.3, frameMs = 5) {
@@ -130,5 +130,21 @@ describe("auto quality", () => {
     q.setTarget(0); // uncapped again: back to the usual 45 fps
     expect(q.options.low).toBe(45);
     expect(q.options.high).toBe(56);
+  });
+});
+
+describe("glyph drawing pick", () => {
+  const ms = (v: number, n = 40) => Array.from({ length: n }, (_, i) => v + (i % 5) * 0.1);
+  it("keeps text unless the atlas is clearly faster", () => {
+    expect(pickGlyphMode(ms(8), ms(5))).toBe("atlas");
+    expect(pickGlyphMode(ms(8), ms(7.5))).toBe("text"); // only ~6% faster: not worth the softer look
+    expect(pickGlyphMode(ms(5), ms(8))).toBe("text");
+  });
+  it("needs enough samples of both, and shrugs off a few slow frames", () => {
+    expect(pickGlyphMode(ms(8, 5), ms(4))).toBe("text");
+    const spiky = ms(4);
+    spiky[3] = 60;
+    spiky[9] = 45;
+    expect(pickGlyphMode(ms(8), spiky)).toBe("atlas");
   });
 });

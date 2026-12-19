@@ -1,14 +1,33 @@
 {
-  "name": "ascii-animals",
+  "name": "ascii-zoo",
   "version": "0.1.0",
-  "private": true,
   "description": "Animals drawn as ASCII on a canvas: butterflies, koi, jellyfish and more, crossing the screen as a living background.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SudhanshuChandra707/ascii-animals-dev.git"
+  },
+  "homepage": "https://github.com/SudhanshuChandra707/ascii-animals-dev#readme",
+  "bugs": {
+    "url": "https://github.com/SudhanshuChandra707/ascii-animals-dev/issues"
+  },
+  "keywords": [
+    "ascii",
+    "ascii-art",
+    "animals",
+    "canvas",
+    "animation",
+    "background",
+    "generative",
+    "terminal",
+    "react"
+  ],
   "type": "module",
   "main": "./dist-lib/index.js",
   "module": "./dist-lib/index.js",
   "types": "./dist-lib/index.d.ts",
   "bin": {
+    "ascii-zoo": "./dist-lib/cli.js",
     "ascii-animals": "./dist-lib/cli.js"
   },
   "exports": {
@@ -31,12 +50,13 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "build:lib": "vite build -c vite.lib.config.ts && tsc -p tsconfig.build.json",
+    "build:lib": "vite build -c vite.lib.config.ts && tsc -p tsconfig.build.json && node scripts/fix-dts.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
     "prepack": "npm run build:lib",
+    "prepublishOnly": "npm run typecheck && npm run lint && npm test",
     "terminal": "vite build -c vite.lib.config.ts --logLevel warn && node dist-lib/cli.js"
   },
   "peerDependencies": {
@@ -57,5 +77,11 @@
     "typescript-eslint": "^8.76.0",
     "vite": "^6.0.0",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

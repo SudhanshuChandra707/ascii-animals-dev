@@ -180,3 +180,19 @@ export class QualityGovernor {
 
 /** Keep the steps on round numbers (0.1 + 0.2 drift). */
 const round = (v: number) => Math.round(v * 1000) / 1000;
+
+/**
+ * Which way of drawing glyphs is faster on this device, from frame times measured with each:
+ * the atlas only when its median is clearly (10%) under the text's, since text is the reference
+ * look. Too few samples of either: text.
+ */
+export function pickGlyphMode(text: readonly number[], atlas: readonly number[]): "text" | "atlas" {
+  if (text.length < 10 || atlas.length < 10) return "text";
+  return median(atlas) < median(text) * 0.9 ? "atlas" : "text";
+}
+
+function median(values: readonly number[]) {
+  const s = [...values].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}

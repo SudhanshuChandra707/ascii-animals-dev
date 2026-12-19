@@ -246,9 +246,9 @@ export interface TerminalOptions {
   help: boolean;
 }
 
-export const TERMINAL_HELP = `ascii-animals: animals drawn as ASCII, in your terminal.
+export const TERMINAL_HELP = `ascii-zoo: animals drawn as ASCII, in your terminal.
 
-  ascii-animals [animal or scene] [options]
+  ascii-zoo [animal or scene] [options]
 
   animals  ${ANIMAL_KEYS.join(", ")}
   scenes   ${SCENE_KEYS.join(", ")}

@@ -77,7 +77,7 @@ The same animals, as coloured ASCII in your terminal (24-bit colour, or 256 colo
 
 ```sh
 npm run terminal -- pond --theme light --weather rain
-npx ascii-animals koi            # once it's installed from npm
+npx ascii-zoo koi                # once it's published on npm
 ```
 
 Keys: **n** / **p** (or the arrows) switch animal or scene, **t** theme, **w** weather, **s**
@@ -86,8 +86,14 @@ startle, **space** pause, **q** quit. Piped into a file, or with `--once`, it pr
 
 ## Using it
 
+On npm as `ascii-zoo` (no dependencies; React is optional):
+
+```sh
+npm install ascii-zoo
+```
+
 ```ts
-import { AnimalEngine, SCENES, Soundscape } from "ascii-animals";
+import { AnimalEngine, SCENES, Soundscape } from "ascii-zoo";
 
 const engine = new AnimalEngine(canvas, { animal: "jellyfish", theme: "dark", tuning: { speed: 1.4 } });
 engine.setAnimal("cranes");
@@ -129,7 +135,7 @@ Presets work on any animal: `presetTuning(ANIMALS.koi, "swarm")` and `randomTuni
 give the knob values to `engine.set()`. `TerminalScene` and `TerminalRenderer` draw to text with
 ANSI colours, in node or anywhere else; `CellRenderer` is the renderer without the canvas.
 
-A React component is in `ascii-animals/react`: `<AsciiAnimals animal="koi" theme="dark" />`, or
+A React component is in `ascii-zoo/react`: `<AsciiAnimals animal="koi" theme="dark" />`, or
 `<AsciiAnimals animals={SCENES.pond.animals} weather="rain" cursor="follow" autoQuality onStats={…} />`.
 
 ## How it's put together
@@ -146,7 +152,7 @@ A React component is in `ascii-animals/react`: `<AsciiAnimals animal="koi" theme
 - `src/scenes.ts`, `src/weather.ts`, `src/quality.ts` (auto quality, pure logic),
   `src/presets.ts` (presets and Dice), `src/gif.ts` (a GIF encoder: LZW, one palette for the
   whole animation, frames cropped to what changed)
-- `src/terminal.ts` and `src/cli.ts`: the terminal version (`ascii-animals` on the command line)
+- `src/terminal.ts` and `src/cli.ts`: the terminal version (`ascii-zoo` on the command line)
 - `src/sound.ts`: the soundscape (Web Audio, every sound synthesised, off until you turn it on)
 - `share.ts`: the demo's share links
 
