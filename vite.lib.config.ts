@@ -35,7 +35,7 @@ export default defineConfig({
         preserveModules: true,
         preserveModulesRoot: "src",
         entryFileNames: "[name].js",
-        // react.js is a client component; cli.js is the `ascii-animals` command.
+        // react.js is a client component; cli.js is the `ascii-zoo` command.
         banner: (chunk) => (chunk.name === "react" ? '"use client";' : chunk.name === "cli" ? "#!/usr/bin/env node" : ""),
       },
     },

@@ -1,8 +1,8 @@
 /**
- * `ascii-animals` on the command line: the animals in your terminal (see terminal.ts).
+ * `ascii-zoo` (also `ascii-animals`) on the command line: the animals in your terminal (see terminal.ts).
  *
- *   npx ascii-animals koi
- *   npx ascii-animals pond --theme light --weather rain
+ *   npx ascii-zoo koi
+ *   npx ascii-zoo pond --theme light --weather rain
  *
  * Draws in the terminal's alternate screen at a steady frame rate and puts everything back on the
  * way out (q, Ctrl+C, or the process being stopped). Not on a terminal (piped into a file, say),
@@ -40,7 +40,7 @@ const ESC = "\x1b[";
 function main() {
   const parsed = parseArgs(process.argv.slice(2), process.env);
   if ("error" in parsed) {
-    process.stdout.write(`ascii-animals: ${parsed.error}\n`);
+    process.stdout.write(`ascii-zoo: ${parsed.error}\n`);
     process.exitCode = 2;
     return;
   }
@@ -148,7 +148,7 @@ function live(o: TerminalOptions) {
   }
   process.on("uncaughtException", (e: Error) => {
     quit();
-    process.stdout.write(`ascii-animals: ${e.stack ?? e.message}\n`);
+    process.stdout.write(`ascii-zoo: ${e.stack ?? e.message}\n`);
     process.exit(1);
   });
 

@@ -1,5 +1,5 @@
 {
-  "name": "ascii-animals",
+  "name": "ascii-zoo",
   "version": "0.1.0",
   "description": "Animals drawn as ASCII on a canvas: butterflies, koi, jellyfish and more, crossing the screen as a living background.",
   "license": "MIT",
@@ -27,7 +27,8 @@
   "module": "./dist-lib/index.js",
   "types": "./dist-lib/index.d.ts",
   "bin": {
-    "ascii-animals": "dist-lib/cli.js"
+    "ascii-zoo": "./dist-lib/cli.js",
+    "ascii-animals": "./dist-lib/cli.js"
   },
   "exports": {
     ".": {
