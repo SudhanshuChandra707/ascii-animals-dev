@@ -67,6 +67,7 @@ const engine = new AnimalEngine(canvas, {
   cursor: settings.touch,
   maxFps: settings.fps,
   glyphs: settings.glyphs,
+  renderer: settings.renderer,
 });
 (window as unknown as { engine: AnimalEngine }).engine = engine;
 
@@ -356,6 +357,12 @@ function build() {
       chips("Frames a second", FPS_CHOICES.map((f) => [f, f ? String(f) : "Max"] as [number, string]), () => settings.fps, (f) => {
         settings.fps = f;
         engine.maxFps = f;
+      }),
+      chips("Drawing", [["canvas", "Canvas"], ["webgl", "WebGL (GPU)"]], () => settings.renderer, (r) => {
+        settings.renderer = r;
+        save();
+        // A canvas keeps the kind of drawing it started with: switching takes a fresh page.
+        if (r !== engine.rendererKind) location.reload();
       }),
       chips("Glyphs", [["auto", "Auto"], ["text", "Text"], ["atlas", "Atlas"]], () => settings.glyphs, (g) => {
         settings.glyphs = g;

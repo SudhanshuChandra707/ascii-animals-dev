@@ -28,6 +28,8 @@ export interface Settings {
   /** What a finger on the screen does to the animals nearby. */
   touch: CursorMode;
   glyphs: GlyphSetting;
+  /** What paints the picture (takes a reload to change). */
+  renderer: "canvas" | "webgl";
   sound: boolean;
   volume: number;
   /** Keep the screen from dimming and locking while it's showing. */
@@ -47,6 +49,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fps: 30,
   touch: "off",
   glyphs: "auto",
+  renderer: "canvas",
   sound: false,
   volume: 0.5,
   awake: true,
@@ -87,6 +90,7 @@ export function loadSettings(raw: string | null): Settings {
     fps: pick("fps", among(FPS_CHOICES)),
     touch: pick("touch", among(["off", "follow", "avoid"])),
     glyphs: pick("glyphs", among(["auto", "text", "atlas"])),
+    renderer: pick("renderer", among(["canvas", "webgl"])),
     sound: pick("sound", bool),
     volume: pick("volume", within(LIMITS.volume)),
     awake: pick("awake", bool),

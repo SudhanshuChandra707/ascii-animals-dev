@@ -4,6 +4,7 @@ import { GifEncoder } from "./gif";
 import { pickGlyphMode, QualityGovernor } from "./quality";
 import { AsciiRenderer, type GlyphMode, type Theme } from "./renderer";
 import { Weather, type WeatherKind } from "./weather";
+import { WebGLRenderer } from "./webgl";
 
 const STEP = 1 / 60;
 
@@ -30,6 +31,7 @@ export type SceneAnimal =
   | { animal: AnimalKey | Animal<any>; tuning?: Partial<Tuning>; share?: number };
 
 export type GlyphSetting = GlyphMode | "auto";
+export type RendererKind = "canvas" | "webgl";
 
 export interface EngineStats {
   /** Smoothed frames per second. */
@@ -67,6 +69,12 @@ export interface EngineOptions {
    * each and keeps the atlas only if it's clearly faster there.
    */
   glyphs?: GlyphSetting;
+  /**
+   * What paints the cells: "canvas" (2D canvas, the default) or "webgl" (the same picture on the
+   * GPU in one draw call; falls back to canvas where WebGL isn't available). Fixed for the
+   * engine's life: a canvas only ever has one kind of context.
+   */
+  renderer?: RendererKind;
   cursor?: CursorMode;
   /** 0–2, 1 by default. */
   cursorStrength?: number;
@@ -89,7 +97,7 @@ interface Member {
 export class AnimalEngine {
   private members: Member[] = [];
   private flocks: Flock<any>[] = [];
-  private renderer: AsciiRenderer;
+  private renderer: AsciiRenderer | WebGLRenderer;
   private count?: number;
   private overrides?: Partial<Tuning>;
   private raf = 0;
@@ -133,6 +141,7 @@ export class AnimalEngine {
       autoQuality = false,
       maxFps = 0,
       glyphs = "auto",
+      renderer = "canvas",
       cursor = "off",
       cursorStrength = 1,
       weather = "clear",
@@ -140,7 +149,8 @@ export class AnimalEngine {
   ) {
     this.count = count;
     this.overrides = tuning;
-    this.renderer = new AsciiRenderer(canvas, { ...resolve(animal).defaults } as Tuning);
+    const initial = { ...resolve(animal).defaults } as Tuning;
+    this.renderer = AnimalEngine.makeRenderer(canvas, initial, renderer);
     this.renderer.setFontFamily(getComputedStyle(canvas).fontFamily);
     this.build(animals?.length ? animals : [animal]);
     this.renderer.setTheme(theme);
@@ -194,6 +204,7 @@ export class AnimalEngine {
     document.documentElement.removeEventListener("pointerleave", this.onPointerGone);
     this.removeWeather?.();
     this.removeWeather = null;
+    if (this.renderer instanceof WebGLRenderer) this.renderer.dispose();
     if (this.recording) {
       clearTimeout(this.recording.timer);
       if (this.recording.recorder.state !== "inactive") this.recording.recorder.stop();
@@ -206,6 +217,18 @@ export class AnimalEngine {
       this.gifCapture = null;
     }
     this.listeners.stats.clear();
+  }
+
+  /** WebGL if asked for and available (a failure before any context exists falls back), else the 2D canvas. */
+  private static makeRenderer(canvas: HTMLCanvasElement, tuning: Tuning, kind: RendererKind) {
+    if (kind === "webgl" && WebGLRenderer.supported()) {
+      try {
+        return new WebGLRenderer(canvas, tuning);
+      } catch {
+        // No WebGL context after all (none was made, so the canvas can still go 2D).
+      }
+    }
+    return new AsciiRenderer(canvas, tuning);
   }
 
   // ── animals ───────────────────────────────────────────────────────
@@ -364,7 +387,9 @@ export class AnimalEngine {
     this.glyphSetting = setting;
     this.renderer.glyphMode = setting === "auto" ? "text" : setting;
     // Computers keep text; a touch device tries both and keeps the faster (see trialGlyphs).
-    this.glyphTrial = setting === "auto" && matchMedia("(pointer: coarse)").matches ? { frames: 0, text: [], atlas: [] } : null;
+    // (WebGL always draws glyphs from its own atlas: nothing to try.)
+    const canvas2d = this.renderer instanceof AsciiRenderer;
+    this.glyphTrial = canvas2d && setting === "auto" && matchMedia("(pointer: coarse)").matches ? { frames: 0, text: [], atlas: [] } : null;
   }
 
   /**
@@ -381,6 +406,11 @@ export class AnimalEngine {
       this.renderer.glyphMode = pickGlyphMode(t.text, t.atlas);
       this.glyphTrial = null;
     }
+  }
+
+  /** What paints the cells: "canvas" or "webgl" (the option, unless WebGL wasn't available). */
+  get rendererKind(): RendererKind {
+    return this.renderer instanceof WebGLRenderer ? "webgl" : "canvas";
   }
 
   /** How glyphs are being drawn right now: "text" or "atlas". */

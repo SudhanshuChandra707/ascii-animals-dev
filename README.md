@@ -58,8 +58,9 @@ Everywhere:
     do, without it replacing their own saved tweaks
   - Movement and Look sliders plus each animal's own, saved per animal (in scenes too); double-click
     a label to reset it, **Copy** exports what you changed as JSON
-  - Performance: a **battery saver** (30 frames a second: always, or only on a low battery that
-    isn't charging), auto quality (bigger cells, then fewer animals, while the frame rate is low), a
+  - Performance: the renderer (the 2D canvas, or **WebGL**), how glyphs are drawn (text, or an
+    atlas where that's faster), a **battery saver** (30 frames a second: always, or only on a low
+    battery that isn't charging), auto quality (bigger cells, then fewer animals, while the frame rate is low), a
     frame-rate readout, and export as PNG, text, a three-second looping GIF or five seconds of
     WebM video
 
@@ -142,6 +143,8 @@ engine.setWeather("rain"); // "clear" | "rain" | "snow"
 
 engine.autoQuality = true; // off by default
 engine.maxFps = 30; // a frame cap, e.g. to save battery; 0 (the default) is uncapped
+// new AnimalEngine(canvas, { renderer: "webgl" }): the same picture on the GPU in one draw call
+// (falls back to the 2D canvas where WebGL isn't there; chosen once, when the engine is made)
 const stop = engine.on("stats", ({ fps, frameMs, detail, density }) => console.log(fps, frameMs, detail, density));
 engine.fps; // smoothed
 
@@ -177,7 +180,8 @@ A React component is in `ascii-zoo/react`: `<AsciiAnimals animal="koi" theme="da
 - `src/renderer.ts`: the ASCII renderer and the `Pen` animals draw with (supersampled
   silhouettes, line glyphs, dots, the trail); a layer per animal, so several share one cell buffer
   drawn far to near, each with its own trail colour; overlays draw under the animals.
-  `CellRenderer` does all of that without a DOM; `AsciiRenderer` paints it on a canvas
+  `CellRenderer` does all of that without a DOM; `AsciiRenderer` paints it on a canvas, and
+  `src/webgl.ts`'s `WebGLRenderer` paints the same picture with WebGL
 - `src/animals/*.ts`: one file per animal: its behaviour, shape, paint (per theme, on
   `pen.theme`) and its own knobs
 - `src/engine.ts`: the loop, resizing, input, switching animals and scenes, stats, exports
