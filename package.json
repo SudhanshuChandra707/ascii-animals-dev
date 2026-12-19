@@ -51,6 +51,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:lib": "vite build -c vite.lib.config.ts && tsc -p tsconfig.build.json && node scripts/fix-dts.mjs",
+    "build:wallpaper": "vite build -c vite.wallpaper.config.ts --logLevel warn && node scripts/inline-wallpaper.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",

@@ -84,6 +84,19 @@ Keys: **n** / **p** (or the arrows) switch animal or scene, **t** theme, **w** w
 startle, **space** pause, **q** quit. Piped into a file, or with `--once`, it prints a single frame.
 `--help` lists the rest.
 
+### As a desktop wallpaper
+
+`npm run build:wallpaper` makes `dist-wallpaper/ascii-zoo-wallpaper.html`: one self-contained file
+(no server needed) that shows the animals full screen with no UI, cycling through the scenes, on
+paper by day and ink at night, capped at 30 frames a second. Point a tool that puts a web page on
+the desktop at it: Lively Wallpaper or Wallpaper Engine on Windows, Plash on macOS, a web/HTML
+wallpaper plugin on KDE Plasma.
+
+Options go after the file's address, e.g. `ascii-zoo-wallpaper.html?scene=pond&weather=mix`:
+`scene=` or `animal=` (just that one), `play=scenes|animals|all`, `cycle=` (minutes on each, 0 to
+stay), `theme=clock|auto|light|dark`, `weather=clear|rain|snow|mix`, `fps=` (0 uncaps it),
+`pointer=follow|avoid` (if the tool passes the mouse through), `density=`, `detail=`, `glyphs=`.
+
 ## Using it
 
 On npm as `ascii-zoo` (no dependencies; React is optional):
@@ -155,6 +168,7 @@ A React component is in `ascii-zoo/react`: `<AsciiAnimals animal="koi" theme="da
 - `src/terminal.ts` and `src/cli.ts`: the terminal version (`ascii-zoo` on the command line)
 - `src/sound.ts`: the soundscape (Web Audio, every sound synthesised, off until you turn it on)
 - `share.ts`: the demo's share links
+- `wallpaper.html` and `wallpaper.ts`: the desktop wallpaper (`npm run build:wallpaper`)
 
 ## Publishing to Pocket Studio
 
