@@ -4,6 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>ascii animals</title>
+    <!-- Both themes are supported; page.css sets color-scheme per [data-theme]. The demo updates
+         theme-color to match the theme it picks: #06070c dark, #f6f3ec light. -->
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#06070c" />
     <script>
       // Only Chromium can run an SVG filter inside backdrop-filter; everyone else gets frosted glass.
       if (/Chrome\//.test(navigator.userAgent)) document.documentElement.classList.add("liquid");
