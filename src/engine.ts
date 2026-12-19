@@ -1,5 +1,6 @@
 import { ANIMALS, type AnimalKey } from "./animals";
 import { Flock, type Animal, type Cursor, type CursorMode, type Tuning } from "./flock";
+import { GifEncoder } from "./gif";
 import { QualityGovernor } from "./quality";
 import { AsciiRenderer, type Theme } from "./renderer";
 import { Weather, type WeatherKind } from "./weather";
@@ -105,6 +106,8 @@ export class AnimalEngine {
   private clock = 0;
   private listeners: { [K in keyof EngineEvents]: Set<(e: EngineEvents[K]) => void> } = { stats: new Set() };
   private recording: { recorder: MediaRecorder; stream: MediaStream; timer: ReturnType<typeof setTimeout> } | null = null;
+  /** A GIF being captured: its frame timer and how to abandon it. */
+  private gifCapture: { timer: ReturnType<typeof setTimeout>; fail: (e: Error) => void } | null = null;
 
   /** count pins the population; tuning overrides any of the animals' defaults. */
   constructor(
@@ -180,6 +183,11 @@ export class AnimalEngine {
       if (this.recording.recorder.state !== "inactive") this.recording.recorder.stop();
       for (const track of this.recording.stream.getTracks()) track.stop();
       this.recording = null;
+    }
+    if (this.gifCapture) {
+      clearTimeout(this.gifCapture.timer);
+      this.gifCapture.fail(new Error("The engine was destroyed"));
+      this.gifCapture = null;
     }
     this.listeners.stats.clear();
   }
@@ -400,6 +408,46 @@ export class AnimalEngine {
   /** The current frame as text, one line per row of cells. */
   toText() {
     return this.renderer.toText();
+  }
+
+  /**
+   * Record the next `seconds` as a looping animated GIF: `fps` frames a second (default 12),
+   * scaled down to at most `width` px wide (default 640; GIFs get big fast). Works in any browser;
+   * the encoding at the end takes a moment. Rejects while another GIF is being made.
+   */
+  recordGif(seconds = 3, { fps = 12, width = 640 }: { fps?: number; width?: number } = {}): Promise<Blob> {
+    if (this.gifCapture) return Promise.reject(new Error("Already making a GIF"));
+    if (this.disposed) return Promise.reject(new Error("The engine was destroyed"));
+    const src = this.canvas;
+    const scale = Math.min(1, width / src.width);
+    const w = Math.max(1, Math.round(src.width * scale));
+    const h = Math.max(1, Math.round(src.height * scale));
+    const frame = document.createElement("canvas");
+    frame.width = w;
+    frame.height = h;
+    const g = frame.getContext("2d", { willReadFrequently: true });
+    if (!g) return Promise.reject(new Error("2D canvas unavailable"));
+    g.imageSmoothingQuality = "high";
+    const rate = Math.max(1, Math.min(50, fps));
+    const gif = new GifEncoder(w, h, { delayMs: 1000 / rate });
+    const total = Math.max(1, Math.round(seconds * rate));
+    return new Promise((done, fail) => {
+      const grab = () => {
+        g.drawImage(src, 0, 0, w, h);
+        gif.addFrame(g.getImageData(0, 0, w, h).data);
+        if (gif.frames < total) {
+          this.gifCapture = { timer: setTimeout(grab, 1000 / rate), fail };
+          return;
+        }
+        this.gifCapture = null;
+        try {
+          done(new Blob([gif.finish() as Uint8Array<ArrayBuffer>], { type: "image/gif" }));
+        } catch (e) {
+          fail(e as Error);
+        }
+      };
+      this.gifCapture = { timer: setTimeout(grab, 0), fail };
+    });
   }
 
   /** Whether record() can work here (canvas.captureStream and MediaRecorder with WebM). */

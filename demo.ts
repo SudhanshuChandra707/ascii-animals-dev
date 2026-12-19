@@ -443,10 +443,25 @@ function sceneControls(): [string, Control[]][] {
     {
       kind: "actions",
       label: "Export",
-      hint: "Save the current frame as a picture or as text, or record five seconds of video (WebM).",
+      hint: "Save the current frame as a picture or as text, or record three seconds as a looping GIF or five seconds of video (WebM).",
       actions: [
         { label: "PNG", run: () => void engine.toPNG().then((b) => download(b, `${fileName()}.png`)) },
         { label: "Text", run: () => download(new Blob([engine.toText() + "\n"], { type: "text/plain" }), `${fileName()}.txt`) },
+        {
+          label: "GIF",
+          run: (button) => {
+            button.disabled = true;
+            button.textContent = "Recording…";
+            engine
+              .recordGif(3)
+              .then((b) => download(b, `${fileName()}.gif`))
+              .catch((e) => console.warn(e))
+              .finally(() => {
+                button.disabled = false;
+                button.textContent = "GIF";
+              });
+          },
+        },
         {
           label: "Video",
           disabled: !AnimalEngine.canRecord,

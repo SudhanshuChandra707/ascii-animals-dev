@@ -50,14 +50,17 @@ Everywhere:
     (a third of the speed, wings, tails and blinks too) and **Dice** (a random variation), for
     every animal on screen
   - the scene's settings: the pointer (animals follow it or shy away from it), weather (rain or
-    snow, falling under the animals) and theme; in a scene, which animal to tweak
+    snow, falling under the animals) and theme (Auto follows the system, **Clock** is paper by day
+    and ink at night); in a scene, which animal to tweak
   - **Copy link** shares the view: the animal or scene, its tweaks, weather and pointer go in the
     URL (`?scene=pond&weather=rain&t=koi.speed:2,frogs.hop:1.25`). Whoever opens it sees it as you
     do, without it replacing their own saved tweaks
   - Movement and Look sliders plus each animal's own, saved per animal (in scenes too); double-click
     a label to reset it, **Copy** exports what you changed as JSON
-  - Performance: auto quality (bigger cells, then fewer animals, while the frame rate is low), a
-    frame-rate readout, and export as PNG, text or five seconds of WebM video
+  - Performance: a **battery saver** (30 frames a second: always, or only on a low battery that
+    isn't charging), auto quality (bigger cells, then fewer animals, while the frame rate is low), a
+    frame-rate readout, and export as PNG, text, a three-second looping GIF or five seconds of
+    WebM video
 
 ```sh
 npm install && npm run dev
@@ -99,11 +102,13 @@ engine.setCursor("follow", 1); // "off" | "follow" | "avoid", strength 0–2
 engine.setWeather("rain"); // "clear" | "rain" | "snow"
 
 engine.autoQuality = true; // off by default
+engine.maxFps = 30; // a frame cap, e.g. to save battery; 0 (the default) is uncapped
 const stop = engine.on("stats", ({ fps, frameMs, detail, density }) => console.log(fps, frameMs, detail, density));
 engine.fps; // smoothed
 
 await engine.toPNG(); // Blob
 engine.toText(); // one line per row of cells
+await engine.recordGif(3, { fps: 12, width: 640 }); // a looping GIF Blob, in any browser
 if (AnimalEngine.canRecord) await engine.record(5); // WebM Blob
 
 engine.destroy(); // removes every listener
@@ -132,7 +137,8 @@ A React component is in `ascii-animals/react`: `<AsciiAnimals animal="koi" theme
   `pen.theme`) and its own knobs
 - `src/engine.ts`: the loop, resizing, input, switching animals and scenes, stats, exports
 - `src/scenes.ts`, `src/weather.ts`, `src/quality.ts` (auto quality, pure logic),
-  `src/presets.ts` (presets and Dice)
+  `src/presets.ts` (presets and Dice), `src/gif.ts` (a GIF encoder: LZW, one palette for the
+  whole animation, frames cropped to what changed)
 - `src/terminal.ts` and `src/cli.ts`: the terminal version (`ascii-animals` on the command line)
 - `share.ts`: the demo's share links
 
