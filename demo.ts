@@ -21,8 +21,10 @@ try {
 }
 let animal: AnimalKey = isAnimal(params.get("animal")) ? (params.get("animal") as AnimalKey) : isAnimal(saved) ? saved : "butterflies";
 
-// Dark mode only: every animal is tuned to glow on black.
-const engine = new AnimalEngine(document.querySelector("canvas")!, { animal, count, theme: "dark" });
+// ?theme=light previews the light theme (dark is the default).
+const theme = params.get("theme") === "light" ? "light" : "dark";
+document.documentElement.dataset.theme = theme;
+const engine = new AnimalEngine(document.querySelector("canvas")!, { animal, count, theme });
 
 // ── tweak panel: shared Movement and Look knobs around the animal's own ──
 
