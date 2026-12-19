@@ -21,6 +21,9 @@
  * yellow toward the neck), a tangerine patch on each side of the head that
  * runs down the neck, a long orange beak with a dark tip, black flippers,
  * orange feet. Each eye is exactly one cell, so the pair always matches.
+ * On paper (light theme) the white belly is a cool snow-shadow grey, so it
+ * still reads as white beside the black back, and the orange parts are flat,
+ * saturated colour instead of lit from within.
  */
 import { SHARED_TUNING, type Animal, type Creature, type Flock } from "../flock";
 import { INK_DARK, INK_LIT, INK_SCALE, ink, type RGB } from "../ink";
@@ -87,6 +90,36 @@ const FLIPPER: RGB = [46, 50, 66];
 const FLIPPER_EDGE: RGB = [150, 158, 178];
 const FEET: RGB = [240, 118, 52];
 const EYE: RGB = [246, 246, 250];
+
+/** What each part is drawn with in one theme. */
+interface PenguinInks {
+  belly: RGB;
+  blush: RGB;
+  patch: RGB;
+  beak: RGB;
+  feet: RGB;
+  flipperEdge: RGB;
+  /** How the orange parts are drawn: lit from within in the dark, flat colour on paper. */
+  warm: number;
+  /** Glyphs on the black back and head (null: the dark ink's own dense ones). */
+  coat: string | null;
+}
+
+const DARK_INKS: PenguinInks = {
+  belly: BELLY, blush: BLUSH, patch: PATCH, beak: BEAK, feet: FEET, flipperEdge: FLIPPER_EDGE, warm: INK_LIT, coat: null,
+};
+
+/**
+ * On paper: a white belly would be the paper itself, so it's a cool snow-shadow grey that still
+ * reads as white beside the black back, blushing a deeper yolk yellow; the tangerine patches, beak
+ * and feet are flat, saturated blocks of colour (lit ink turns muddy on paper); the black coat has
+ * sparse glyphs so it reads as solid ink rather than grey hatching; the flippers' pale edge is a
+ * shade darker so it doesn't vanish.
+ */
+const LIGHT_INKS: PenguinInks = {
+  belly: [204, 210, 224], blush: [246, 192, 84], patch: [242, 124, 24], beak: [236, 112, 32], feet: [226, 100, 40],
+  flipperEdge: [128, 136, 160], warm: INK_SCALE, coat: ".:'",
+};
 const STEPS_HZ = 2.4;
 const HOP_DUR = 0.34;
 
@@ -149,7 +182,7 @@ export const penguins: Animal<Penguin> = {
   area: 52000,
   scale: 0.8,
   speed: 40,
-  trail: { light: [120, 140, 180], dark: [176, 198, 236] },
+  trail: { light: [100, 116, 150], dark: [176, 198, 236] },
 
   create: (c) => ({
     ...c, step: rand(0, TAU), lastStep: 0, printDue: -1, leader: null, follower: null, lookAt: 0,
@@ -330,6 +363,8 @@ export const penguins: Animal<Penguin> = {
     const footV = lerp(0.07, 0.035, s);
     const cw = pen.cw;
     const edgeW = clamp((0.45 * cw) / S, 0.02, 0.06);
+    const C = pen.theme === "light" ? LIGHT_INKS : DARK_INKS;
+    const { belly, blush, patch, beak, feet, flipperEdge, warm, coat } = C;
 
     pen.shape(pose, 0.48 * stretch, (u0, v0) => {
       const u = u0 / stretch;
@@ -337,27 +372,27 @@ export const penguins: Animal<Penguin> = {
       const av = Math.abs(v);
       // Beak: long and tapering, the tip dark.
       if (u > 0.22 && u < 0.37 && av < 0.03 * (1 - (u - 0.22) / 0.15) + 0.006) {
-        return u > 0.32 ? ink(out, ...BEAK_TIP, INK_DARK) : ink(out, ...BEAK, INK_LIT);
+        return u > 0.32 ? ink(out, ...BEAK_TIP, INK_DARK) : ink(out, ...beak, warm);
       }
       // Head, with a tangerine patch on each side.
       if (inEllipse(u, v, 0.15, 0, 0.095, 0.092)) {
-        if (inEllipse(u, av, 0.12, 0.068, 0.055, 0.032)) return ink(out, ...PATCH, INK_LIT);
-        return ink(out, ...HEAD, INK_DARK);
+        if (inEllipse(u, av, 0.12, 0.068, 0.055, 0.032)) return ink(out, ...patch, warm);
+        return ink(out, ...HEAD, INK_DARK, coat);
       }
       const hw = halfWidth(u);
       if (av <= hw) {
         // The patch runs on down the side of the neck.
-        if (toSegment(u, av, 0.11, 0.08, 0.04, 0.12) < 0.022) return ink(out, ...PATCH, INK_LIT);
+        if (toSegment(u, av, 0.11, 0.08, 0.04, 0.12) < 0.022) return ink(out, ...patch, warm);
         // White belly along the flanks, blushing yellow up toward the neck.
         if (av > hw - edgeW - 0.02 && u < 0.15 && u > -0.25) {
-          const c = mix(BELLY, BLUSH, clamp((u - 0.0) / 0.13, 0, 1));
+          const c = mix(belly, blush, clamp((u - 0.0) / 0.13, 0, 1));
           return ink(out, ...c, INK_SCALE);
         }
         const g = 0.9 + 0.25 * (1 - av / hw);
-        return ink(out, BACK[0] * g, BACK[1] * g, BACK[2] * g, INK_DARK);
+        return ink(out, BACK[0] * g, BACK[1] * g, BACK[2] * g, INK_DARK, coat);
       }
       // Tail: a short black wedge.
-      if (u < -0.24 && u > -0.33 && av < 0.035 * (u + 0.33) / 0.09 + 0.008) return ink(out, ...HEAD, INK_DARK);
+      if (u < -0.24 && u > -0.33 && av < 0.035 * (u + 0.33) / 0.09 + 0.008) return ink(out, ...HEAD, INK_DARK, coat);
       // Flippers: black, with a pale trailing edge.
       const a = v >= 0 ? fr : fl;
       const tu = 0.05 - Math.cos(a) * 0.22;
@@ -365,11 +400,11 @@ export const penguins: Animal<Penguin> = {
       const d = toSegment(u, av, 0.05, 0.13, tu, tv);
       if (d < 0.034 * (1 - 0.55 * seg.t)) {
         return seg.t > 0.3 && d > 0.034 * (1 - 0.55 * seg.t) - edgeW * 0.6
-          ? ink(out, ...FLIPPER_EDGE, INK_SCALE)
-          : ink(out, ...FLIPPER, INK_DARK);
+          ? ink(out, ...flipperEdge, INK_SCALE)
+          : ink(out, ...FLIPPER, INK_DARK, coat);
       }
       // Orange feet.
-      if (inEllipse(u, av, v >= 0 ? fuR : fuL, footV, 0.05, 0.032)) return ink(out, ...FEET, INK_LIT);
+      if (inEllipse(u, av, v >= 0 ? fuR : fuL, footV, 0.05, 0.032)) return ink(out, ...feet, warm);
       return false;
     }, { light: 1 + 0.12 * lift });
 
