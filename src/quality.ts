@@ -45,6 +45,8 @@ export const QUALITY_DEFAULTS: QualityOptions = {
 
 export class QualityGovernor {
   readonly options: QualityOptions;
+  /** The thresholds as given, before setTarget() scaled them to a capped frame rate. */
+  private readonly base: QualityOptions;
   /** Cap on the detail knob (Infinity: no cap). */
   detailCap = Infinity;
   /** Multiplier on density (1: as tuned). */
@@ -59,7 +61,22 @@ export class QualityGovernor {
 
   constructor(options: Partial<QualityOptions> = {}) {
     this.options = { ...QUALITY_DEFAULTS, ...options };
+    this.base = { ...this.options };
     this.highFor = this.options.highFor;
+  }
+
+  /**
+   * The frame rate the page is aiming for (e.g. 30 when it's capped to save battery; 0 or
+   * Infinity: as fast as the display allows). The slow and headroom thresholds scale down with it,
+   * so a deliberate 30 fps isn't taken for a slow machine.
+   */
+  setTarget(fps: number) {
+    const o = this.options;
+    const capped = fps > 0 && fps < Infinity;
+    o.low = capped ? Math.min(this.base.low, fps * 0.75) : this.base.low;
+    o.high = capped ? Math.min(this.base.high, fps * 0.93) : this.base.high;
+    o.budgetMs = capped ? Math.max(this.base.budgetMs, (1000 / fps) * 0.7) : this.base.budgetMs;
+    this.reset();
   }
 
   get enabled() {

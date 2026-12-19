@@ -118,4 +118,17 @@ describe("auto quality", () => {
     run(q, 0, 4, 30);
     expect(q.detailCap).toBeCloseTo(1.2);
   });
+
+  it("takes a capped frame rate for what it is, not for a slow machine", () => {
+    const q = new QualityGovernor();
+    q.setEnabled(true);
+    q.setTarget(30);
+    run(q, 0, 20, 29.5);
+    expect(q.detailCap).toBe(Infinity);
+    run(q, 20, 4, 20); // under 75% of the cap: that is slow
+    expect(q.detailCap).toBeCloseTo(1.2);
+    q.setTarget(0); // uncapped again: back to the usual 45 fps
+    expect(q.options.low).toBe(45);
+    expect(q.options.high).toBe(56);
+  });
 });

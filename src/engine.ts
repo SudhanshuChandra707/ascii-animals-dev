@@ -55,6 +55,8 @@ export interface EngineOptions {
   tuning?: Partial<Tuning>;
   /** Trade detail, then density, for frame rate when it runs slow. Off by default. */
   autoQuality?: boolean;
+  /** Draw at most this many frames a second (e.g. 30 to save battery); 0, the default, is uncapped. */
+  maxFps?: number;
   cursor?: CursorMode;
   /** 0–2, 1 by default. */
   cursorStrength?: number;
@@ -95,6 +97,8 @@ export class AnimalEngine {
   private removeWeather: (() => void) | null = null;
 
   private readonly quality = new QualityGovernor();
+  /** Frame cap (0: none). */
+  private cap = 0;
   private smoothFps = 0;
   private smoothMs = 0;
   private statsAt = 0;
@@ -112,6 +116,7 @@ export class AnimalEngine {
       theme = "light",
       tuning,
       autoQuality = false,
+      maxFps = 0,
       cursor = "off",
       cursorStrength = 1,
       weather = "clear",
@@ -125,6 +130,7 @@ export class AnimalEngine {
     this.renderer.setTheme(theme);
     this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     this.quality.setEnabled(autoQuality);
+    this.maxFps = maxFps;
     this.cursorState.mode = cursor;
     this.cursorState.strength = cursorStrength;
     if (weather !== "clear") this.applyWeather(weather);
@@ -320,6 +326,17 @@ export class AnimalEngine {
     return { fps: this.smoothFps, frameMs: this.smoothMs, detail: this.renderer.detail, density: this.quality.density };
   }
 
+  /** Frames a second it draws at most; 0 is as fast as the display goes. */
+  get maxFps() {
+    return this.cap;
+  }
+
+  /** Cap the frame rate, e.g. 30 to save battery (the animals move at the same speed, less smoothly). 0 uncaps it. */
+  set maxFps(fps: number) {
+    this.cap = fps > 0 && fps < Infinity ? fps : 0;
+    this.quality.setTarget(this.cap);
+  }
+
   get autoQuality() {
     return this.quality.enabled;
   }
@@ -453,6 +470,11 @@ export class AnimalEngine {
   }
 
   private frame = (now: number) => {
+    // Capped: skip display frames until it's time for the next (a little early is fine).
+    if (this.cap && now - this.last < 1000 / this.cap - 2) {
+      this.raf = requestAnimationFrame(this.frame);
+      return;
+    }
     const start = performance.now();
     const gap = (now - this.last) / 1000;
     const dt = Math.min(0.1, gap);
