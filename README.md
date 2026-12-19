@@ -58,8 +58,9 @@ Everywhere:
     do, without it replacing their own saved tweaks
   - Movement and Look sliders plus each animal's own, saved per animal (in scenes too); double-click
     a label to reset it, **Copy** exports what you changed as JSON
-  - Performance: a **battery saver** (30 frames a second: always, or only on a low battery that
-    isn't charging), auto quality (bigger cells, then fewer animals, while the frame rate is low), a
+  - Performance: the renderer (the 2D canvas, or **WebGL**), how glyphs are drawn (text, or an
+    atlas where that's faster), a **battery saver** (30 frames a second: always, or only on a low
+    battery that isn't charging), auto quality (bigger cells, then fewer animals, while the frame rate is low), a
     frame-rate readout, and export as PNG, text, a three-second looping GIF or five seconds of
     WebM video
 
@@ -97,6 +98,25 @@ Options go after the file's address, e.g. `ascii-zoo-wallpaper.html?scene=pond&w
 stay), `theme=clock|auto|light|dark`, `weather=clear|rain|snow|mix`, `fps=` (0 uncaps it),
 `pointer=follow|avoid` (if the tool passes the mouse through), `density=`, `detail=`, `glyphs=`.
 
+### On a phone
+
+`phone/` is a small app for phones and tablets: the animals full screen as a living wallpaper.
+**Touch and hold the top-left corner for 2 seconds** (a ring fills as you hold) and a side menu opens
+with every option: what to show (cycle the scenes, the animals or everything, or pick one), how
+often it changes, theme (day & night, system, light, dark), weather, mood (calm, swarm, slow-mo,
+surprise me), how many, speed, size, detail, what touching the screen does, sound and volume,
+frames a second, glyphs, keeping the screen on, full screen. Everything is remembered.
+
+```sh
+npm run phone          # try it (it's on your network too: open the address it prints on your phone)
+npm run build:phone    # dist-phone/: put it on any static host with https
+```
+
+Served over https it installs: add it to the home screen and it opens full screen with no browser
+around it, works offline and keeps the screen awake. (Phones don't let a web page be the system
+wallpaper behind your icons; on Android, an app that sets an HTML page as a live wallpaper can
+show `dist-wallpaper/ascii-zoo-wallpaper.html`.)
+
 ## Using it
 
 On npm as `ascii-zoo` (no dependencies; React is optional):
@@ -123,6 +143,8 @@ engine.setWeather("rain"); // "clear" | "rain" | "snow"
 
 engine.autoQuality = true; // off by default
 engine.maxFps = 30; // a frame cap, e.g. to save battery; 0 (the default) is uncapped
+// new AnimalEngine(canvas, { renderer: "webgl" }): the same picture on the GPU in one draw call
+// (falls back to the 2D canvas where WebGL isn't there; chosen once, when the engine is made)
 const stop = engine.on("stats", ({ fps, frameMs, detail, density }) => console.log(fps, frameMs, detail, density));
 engine.fps; // smoothed
 
@@ -158,7 +180,8 @@ A React component is in `ascii-zoo/react`: `<AsciiAnimals animal="koi" theme="da
 - `src/renderer.ts`: the ASCII renderer and the `Pen` animals draw with (supersampled
   silhouettes, line glyphs, dots, the trail); a layer per animal, so several share one cell buffer
   drawn far to near, each with its own trail colour; overlays draw under the animals.
-  `CellRenderer` does all of that without a DOM; `AsciiRenderer` paints it on a canvas
+  `CellRenderer` does all of that without a DOM; `AsciiRenderer` paints it on a canvas, and
+  `src/webgl.ts`'s `WebGLRenderer` paints the same picture with WebGL
 - `src/animals/*.ts`: one file per animal: its behaviour, shape, paint (per theme, on
   `pen.theme`) and its own knobs
 - `src/engine.ts`: the loop, resizing, input, switching animals and scenes, stats, exports
@@ -169,6 +192,7 @@ A React component is in `ascii-zoo/react`: `<AsciiAnimals animal="koi" theme="da
 - `src/sound.ts`: the soundscape (Web Audio, every sound synthesised, off until you turn it on)
 - `share.ts`: the demo's share links
 - `wallpaper.html` and `wallpaper.ts`: the desktop wallpaper (`npm run build:wallpaper`)
+- `phone/`: the phone app (`npm run phone`, `npm run build:phone`)
 
 ## Publishing to Pocket Studio
 

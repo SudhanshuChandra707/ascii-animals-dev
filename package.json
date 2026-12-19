@@ -49,9 +49,11 @@
   "sideEffects": false,
   "scripts": {
     "dev": "vite",
+    "phone": "vite -c vite.phone.config.ts",
     "build": "vite build",
     "build:lib": "vite build -c vite.lib.config.ts && tsc -p tsconfig.build.json && node scripts/fix-dts.mjs",
     "build:wallpaper": "vite build -c vite.wallpaper.config.ts --logLevel warn && node scripts/inline-wallpaper.mjs",
+    "build:phone": "vite build -c vite.phone.config.ts --logLevel warn",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",

@@ -17,6 +17,7 @@ import {
   type AnimalKey,
   type CursorMode,
   type GlyphSetting,
+  type RendererKind,
   type PresetKey,
   type KnobSpec,
   type SceneKey,
@@ -96,6 +97,8 @@ interface Prefs {
   volume: number;
   /** Glyphs drawn as text, from an atlas, or whichever suits the device. */
   glyphs: GlyphSetting;
+  /** What paints the cells: the 2D canvas or WebGL (takes a reload to change). */
+  renderer: RendererKind;
 }
 const GLYPH_SETTINGS: GlyphSetting[] = ["auto", "text", "atlas"];
 
@@ -104,7 +107,7 @@ const SAVERS: BatterySaver[] = ["off", "low", "on"];
 /** The frame rate the battery saver caps it at. */
 const SAVER_FPS = 30;
 
-const PREF_DEFAULTS: Prefs = { cursor: "off", cursorStrength: 1, weather: "clear", autoQuality: false, batterySaver: "off", volume: 0.6, glyphs: "auto" };
+const PREF_DEFAULTS: Prefs = { cursor: "off", cursorStrength: 1, weather: "clear", autoQuality: false, batterySaver: "off", volume: 0.6, glyphs: "auto", renderer: "canvas" };
 const CURSOR_MODES: CursorMode[] = ["off", "follow", "avoid"];
 const WEATHERS: WeatherKind[] = ["clear", "rain", "snow"];
 
@@ -124,6 +127,7 @@ function loadPrefs(): Prefs {
     batterySaver: SAVERS.includes(raw.batterySaver as BatterySaver) ? (raw.batterySaver as BatterySaver) : PREF_DEFAULTS.batterySaver,
     volume: num(raw.volume, 0, 1, PREF_DEFAULTS.volume),
     glyphs: GLYPH_SETTINGS.includes(raw.glyphs as GlyphSetting) ? (raw.glyphs as GlyphSetting) : PREF_DEFAULTS.glyphs,
+    renderer: raw.renderer === "webgl" ? "webgl" : "canvas",
   };
 }
 
@@ -173,6 +177,8 @@ const engine = new AnimalEngine(canvas, {
   cursorStrength: prefs.cursorStrength,
   weather,
   autoQuality: prefs.autoQuality,
+  // ?renderer=webgl (or canvas) tries one for this visit.
+  renderer: params.get("renderer") === "webgl" || params.get("renderer") === "canvas" ? (params.get("renderer") as RendererKind) : prefs.renderer,
   // ?glyphs=atlas (or text) tries one for this visit.
   glyphs: GLYPH_SETTINGS.includes(params.get("glyphs") as GlyphSetting) ? (params.get("glyphs") as GlyphSetting) : prefs.glyphs,
 });
@@ -439,6 +445,18 @@ function sceneControls(): [string, Control[]][] {
     },
     {
       kind: "select",
+      label: "Renderer",
+      hint: "What paints the picture: the 2D canvas, or WebGL (the GPU, in one go: far less work for the page itself; how fast it is overall depends on the graphics chip). Changing it reloads the page.",
+      options: [{ value: "canvas", label: "Canvas" }, { value: "webgl", label: "WebGL" }],
+      get: () => engine.rendererKind,
+      set: (v) => {
+        prefs.renderer = v as RendererKind;
+        savePrefs();
+        if (v !== engine.rendererKind) location.reload();
+      },
+    },
+    {
+      kind: "select",
       label: "Glyphs",
       hint: "How the characters are drawn. Text draws each one (sharpest). Atlas stamps pre-drawn ones, much faster on phones and tablets, with slightly softer edges. Auto uses the atlas on phones and tablets and text on computers.",
       options: [{ value: "auto", label: "Auto" }, { value: "text", label: "Text" }, { value: "atlas", label: "Atlas" }],
@@ -471,7 +489,7 @@ function sceneControls(): [string, Control[]][] {
         unsubscribe.push(
           engine.on("stats", (s) => {
             const cut = s.density < 1 ? ` · ×${s.density.toFixed(1)}` : "";
-            const atlas = engine.glyphMode === "atlas" ? " · atlas" : "";
+            const atlas = engine.rendererKind === "webgl" ? " · webgl" : engine.glyphMode === "atlas" ? " · atlas" : "";
             out.textContent = `${Math.round(s.fps)} fps · ${s.frameMs.toFixed(1)} ms · ${s.detail.toFixed(2)}${cut}${atlas}`;
           }),
         );
