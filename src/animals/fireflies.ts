@@ -75,22 +75,22 @@ const BG: RGB = [6, 7, 12];
 
 /**
  * On paper a lantern can't give off light, so it's painted lit instead: a deep, saturated
- * chartreuse-gold block with a warm pale glyph at its heart, sitting in a soft watercolour wash
- * of yellow-green that deepens toward it. The bodies are dark ink specks.
+ * amber-chartreuse block with a dark olive glyph, sitting in a watercolour wash of yellow-green
+ * that deepens toward it, with darker olive glyphs at its core. The bodies are dark ink specks.
  */
 const PAPER_BG: RGB = [246, 243, 236];
-const PAPER_LANTERN: RGB = [255, 250, 196];
-const PAPER_LANTERN_FILL: RGB = [200, 198, 0];
+const PAPER_LANTERN: RGB = [50, 56, 0];
+const PAPER_LANTERN_FILL: RGB = [188, 172, 0];
 /** A dim or far lantern: a bare glyph in deep olive-gold. */
-const PAPER_EMBER: RGB = [122, 138, 8];
+const PAPER_EMBER: RGB = [92, 104, 0];
 /** The wash: barely tinted paper at its fringe, then chartreuse toward the lantern. */
-const PAPER_WASH_PALE: RGB = [236, 240, 196];
-const PAPER_WASH: RGB = [224, 236, 138];
+const PAPER_WASH_PALE: RGB = [222, 234, 140];
+const PAPER_WASH: RGB = [190, 214, 40];
 /** Its glyphs, and the bare dots past the wash's edge. */
-const PAPER_HALO_GLYPH: RGB = [104, 132, 14];
-const PAPER_BODY: RGB = [54, 46, 32];
+const PAPER_HALO_GLYPH: RGB = [72, 96, 0];
+const PAPER_BODY: RGB = [34, 28, 18];
 /** Below this much halo light a cell is only a dot; from here on it's a tinted block. */
-const WASH_FROM = 0.22;
+const WASH_FROM = 0.16;
 
 /** Natural flash rate at Blink rate 1, flashes per second. */
 const FLASH_HZ = 0.33;
@@ -275,7 +275,7 @@ export const fireflies: Animal<Firefly> = {
     if (paper) {
       drawWash(field, pen);
       for (const f of flock.creatures) {
-        if (flash(f) < 0.35) drawPaperBody(f.x, bob(f, t), f.depth > 0.7 ? "·" : ".", f.depth, field, pen);
+        if (flash(f) < 0.35) drawPaperBody(f.x, bob(f, t), f.depth > 0.6 ? "•" : "·", f.depth, field, pen);
       }
     } else drawField(field, pen);
 
@@ -288,8 +288,9 @@ export const fireflies: Animal<Firefly> = {
       const lit = Math.min(1, b);
       if (paper) {
         if (lit * f.depth > 0.3) {
-          mix(PAPER_BG, PAPER_LANTERN, Math.min(1, lit * 1.6), col);
-          mix(PAPER_BG, PAPER_LANTERN_FILL, Math.sqrt(lit), fill);
+          mix(PAPER_BG, PAPER_LANTERN, Math.min(1, 0.5 + lit * 1.6), col);
+          // Out of its own wash, deepening to full amber-chartreuse quickly, so even a fading lantern reads.
+          mix(PAPER_WASH, PAPER_LANTERN_FILL, Math.min(1, Math.sqrt(lit) * 1.4), fill);
           pen.spot(x, y, b > 0.8 && f.depth > 0.6 ? "●" : "*", col, fill, f.depth);
         } else {
           mix(PAPER_BG, PAPER_EMBER, Math.min(1, lit * 1.6), col);
@@ -333,18 +334,19 @@ function drawWash(field: Float32Array, pen: Pen) {
   const cw = pen.cw;
   const ch = pen.ch;
   for (let i = 0; i < field.length; i++) {
-    const v = field[i];
+    // Paper shows a wash less than the night shows a glow, so it's laid on a little heavier.
+    const v = field[i] * 1.4;
     if (v < 0.04) continue;
     const e = Math.min(1.2, v);
     const glyph = HALO_GLYPHS[clamp(Math.floor(e * 4), 0, HALO_GLYPHS.length - 1)];
     const x = ((i % cols) + 0.5) * cw;
     const y = (((i / cols) | 0) + 0.5) * ch;
     if (e < WASH_FROM) {
-      pen.dot(x, y, glyph, PAPER_HALO_GLYPH, 1, clamp(0.85 - e * 2, 0.35, 0.85));
+      pen.dot(x, y, glyph, PAPER_HALO_GLYPH, 1, clamp(0.75 - e * 2, 0.3, 0.75));
       continue;
     }
     washAt(e, fill);
-    mix(fill, PAPER_HALO_GLYPH, clamp(0.35 + e * 0.6, 0, 1), col);
+    mix(fill, PAPER_HALO_GLYPH, clamp(0.55 + e * 0.5, 0, 1), col);
     pen.spot(x, y, glyph, col, fill, 1);
   }
 }
@@ -360,13 +362,13 @@ function washAt(e: number, out: RGB) {
 function drawPaperBody(x: number, y: number, glyph: string, depth: number, field: Float32Array, pen: Pen) {
   const i = pen.cellIndex(x, y);
   if (i < 0) return;
-  const e = Math.min(1.2, field[i]);
+  const e = Math.min(1.2, field[i] * 1.4);
   if (e < WASH_FROM) {
-    pen.dot(x, y, glyph, PAPER_BODY, depth);
+    pen.dot(x, y, glyph, PAPER_BODY, depth, pen.fogFor(depth) * 0.5);
     return;
   }
   washAt(e, fill);
-  mix(fill, PAPER_BODY, 1 - 0.6 * pen.fogFor(depth), col);
+  mix(fill, PAPER_BODY, 1 - 0.3 * pen.fogFor(depth), col);
   pen.spot(x, y, glyph, col, fill, 1);
 }
 
