@@ -1,5 +1,5 @@
 /**
- * Emerald hawker dragonflies: hover, dart, cruise. Made for dark mode.
+ * Emerald hawker dragonflies: hover, dart, cruise.
  *
  * Each one hangs in the air with a little bob, then shoots off in a straight
  * dart (roughly along the course, but anywhere within a wide cone). After a
@@ -18,6 +18,11 @@
  * membrane, a green tint at the root, a reddish-brown spot near the tip,
  * and a sunlit glint sweeping along it with every beat. From above, the
  * wingbeat is only a flicker: the wings stay spread.
+ *
+ * On dark the wings are drawn in light: pale veins and a white glint. On paper
+ * (the light theme) they are drawn in ink instead, like a field-guide plate:
+ * grey-green veins, a burnt-amber leading edge, a sky-blue sheen for the glint,
+ * and blue-green eyes so they read without a white of their own.
  */
 import { SHARED_TUNING, type Animal, type Creature } from "../flock";
 import { INK_DARK, INK_GLASS, INK_GLOW, INK_LIT, ink, type RGB } from "../ink";
@@ -101,6 +106,28 @@ const VEIN: RGB = [226, 236, 214];
 const ROOT: RGB = [90, 220, 140];
 const STIGMA: RGB = [176, 70, 40];
 const GLINT: RGB = [255, 255, 255];
+
+/** The colours that change with the theme. */
+interface Look {
+  eyeWhite: RGB;
+  pupil: RGB;
+  costa: RGB;
+  vein: RGB;
+  /** The faint dots of the membrane between the veins. */
+  membrane: RGB;
+  root: RGB;
+  glint: RGB;
+}
+const DARK: Look = { eyeWhite: EYE_WHITE, pupil: PUPIL, costa: COSTA, vein: VEIN, membrane: VEIN, root: ROOT, glint: GLINT };
+const LIGHT: Look = {
+  eyeWhite: [64, 156, 164],
+  pupil: [8, 16, 20],
+  costa: [178, 104, 22],
+  vein: [62, 92, 80],
+  membrane: [150, 168, 160],
+  root: [22, 150, 82],
+  glint: [36, 148, 214],
+};
 
 export const dragonflies: Animal<Dragonfly> = {
   key: "dragonflies",
@@ -201,6 +228,7 @@ function drawDragonfly(d: Dragonfly, pen: Pen) {
   // Where along the wings the glint is right now: it sweeps root → tip once a beat.
   const glintAt = frac(d.phase / TAU);
   const tick = Math.floor(pen.t * 24);
+  const { eyeWhite, pupil, costa, vein, membrane, root, glint } = pen.theme === "light" ? LIGHT : DARK;
 
   // Legs tucked under the thorax, drawn first so the body covers their roots.
   for (const side of [-1, 1]) {
@@ -235,19 +263,19 @@ function drawDragonfly(d: Dragonfly, pen: Pen) {
       // The reddish-brown spot near the tip, on the leading edge.
       if (s > 0.82 && s < 0.9 && x > 0.35) return ink(out, ...STIGMA, INK_LIT, "#");
       // The leading-edge vein: an amber line.
-      if (x > 0.72) return ink(out, ...COSTA, INK_GLOW, along);
+      if (x > 0.72) return ink(out, ...costa, INK_GLOW, along);
       // A sunlit glint sweeping along the wing with each beat.
       if (Math.abs(s - glintAt) < 0.05 && hash3(Math.round(u * 60), Math.round(v * 60), tick) > 0.45) {
-        return ink(out, ...GLINT, INK_GLOW, "*+");
+        return ink(out, ...glint, INK_GLOW, "*+");
       }
       // The vein net: lengthwise veins and cross veins.
       const lengthwise = Math.abs(x + 0.15) < 0.09 || Math.abs(x - 0.35) < 0.07 || x < -0.85 || s > 0.97;
       const cross = frac(s * 9) < 0.09;
-      if (lengthwise) return ink(out, ...VEIN, INK_GLOW, cross ? "+" : along);
-      if (cross) return ink(out, ...VEIN, INK_GLOW, across);
+      if (lengthwise) return ink(out, ...vein, INK_GLOW, cross ? "+" : along);
+      if (cross) return ink(out, ...vein, INK_GLOW, across);
       // A green tint at the root, then just a faint dotted membrane.
-      if (s < 0.18) return ink(out, ...ROOT, INK_GLASS, ".");
-      return hash3(Math.round(u * 50), Math.round(v * 50), d.id) > 0.6 && ink(out, ...VEIN, INK_GLOW, ".");
+      if (s < 0.18) return ink(out, ...root, INK_GLASS, ".");
+      return hash3(Math.round(u * 50), Math.round(v * 50), d.id) > 0.6 && ink(out, ...membrane, INK_GLOW, ".");
     }
     return false;
   }, { light: 0.92 + 0.08 * openFore });
@@ -257,7 +285,7 @@ function drawDragonfly(d: Dragonfly, pen: Pen) {
   if (0.068 * S >= pen.cw) {
     for (const side of [-1, 1]) {
       pen.toWorld(pose, 0.2, 0.034 * side, at);
-      pen.spot(at.x, at.y, "●", PUPIL, EYE_WHITE, d.depth);
+      pen.spot(at.x, at.y, "●", pupil, eyeWhite, d.depth);
     }
   }
 

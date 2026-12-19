@@ -58,6 +58,10 @@ const BLACK: RGB = [34, 34, 40];
 const GOLD: RGB = [238, 182, 64];
 const ORANGE: RGB = [236, 124, 44];
 const FIN: RGB = [236, 226, 214];
+const PEARL: RGB = [204, 208, 210];
+const PEARL_EDGE: RGB = [166, 174, 182];
+const FIN_LIGHT: RGB = [132, 150, 166];
+const GOLD_LIGHT: RGB = [228, 164, 40];
 
 /** kohaku (red on white), sanke (kohaku + black flecks), showa (black base, red and white), ogon (gold), chagoi (orange). */
 const VARIETIES = ["kohaku", "sanke", "showa", "ogon", "chagoi"] as const;
@@ -92,6 +96,7 @@ interface Pellet {
 
 const PELLET_LIFE = 14;
 const FOOD: RGB = [232, 178, 104];
+const FOOD_LIGHT: RGB = [190, 126, 58];
 /** Glossy black eyes with a white glint. */
 const EYE: RGB = [14, 12, 16];
 const GLINT: RGB = [255, 252, 246];
@@ -138,7 +143,7 @@ export const koi: Animal<Koi> = {
   area: 75000,
   scale: 1.15,
   speed: 50,
-  trail: { light: [90, 140, 190], dark: [110, 170, 220] },
+  trail: { light: [96, 142, 184], dark: [110, 170, 220] },
 
   create: (c) => ({
     ...c,
@@ -239,9 +244,10 @@ export const koi: Animal<Koi> = {
 /** Food pellets on the water, fading out over their last moments. */
 function drawFood(flock: Flock<Koi>, pen: Pen) {
   const t = flock.time;
+  const food = pen.theme === "light" ? FOOD_LIGHT : FOOD;
   for (const p of pantry(flock)) {
     const age = (t - p.born) / PELLET_LIFE;
-    pen.dot(p.x, p.y, age < 0.7 ? "o" : ".", FOOD, 1, Math.min(0.9, Math.max(0, age - 0.5) * 1.6));
+    pen.dot(p.x, p.y, age < 0.7 ? "o" : ".", food, 1, Math.min(0.9, Math.max(0, age - 0.5) * 1.6));
   }
 }
 
@@ -253,9 +259,13 @@ function drawKoi(f: Koi, pen: Pen, flock: Flock<Koi>) {
   const out = pen.ink;
   const variety = VARIETIES[f.variety];
   const seed = f.id * 1.37;
-  // On paper, pure white vanishes: use a pearly grey there so the white still reads.
-  const white: RGB = pen.theme === "light" ? [222, 217, 206] : WHITE;
-  const fin: RGB = pen.theme === "light" ? [206, 196, 182] : FIN;
+  // On paper, pure white vanishes: there the white is a pearly grey, shaded warmer and darker
+  // toward the outline so the body keeps its edge, and the fins are a grey ink wash.
+  const paper = pen.theme === "light";
+  const white = paper ? PEARL : WHITE;
+  const pale = paper ? PEARL_EDGE : WHITE;
+  const fin = paper ? FIN_LIGHT : FIN;
+  const gold = paper ? GOLD_LIGHT : GOLD;
 
   // The rendered spine: the sim spine plus a travelling wave that grows toward the tail.
   const spine = new Float32Array(NODES * 2);
@@ -334,17 +344,19 @@ function drawKoi(f: Koi, pen: Pen, flock: Flock<Koi>) {
 
     const patch = blotch(s, a, seed) > 0.25;
     const across = aa / w;
+    // White skin, a shade darker along the outline (on paper only: in the dark, pale is white).
+    const cream = across > 0.6 ? pale : white;
     switch (variety) {
       case "kohaku":
-        return patch && s < 0.8 ? ink(out, ...RED) : ink(out, ...white);
+        return patch && s < 0.8 ? ink(out, ...RED) : ink(out, ...cream);
       case "sanke":
         if (hash3(Math.round(s * 30), Math.round(a * 60), f.id) > 0.9 && s > 0.15) return ink(out, ...BLACK, INK_DARK);
-        return patch && s < 0.8 ? ink(out, ...RED) : ink(out, ...white);
+        return patch && s < 0.8 ? ink(out, ...RED) : ink(out, ...cream);
       case "showa":
-        if (blotch(s, a, seed + 4) > 0.55) return ink(out, ...white);
+        if (blotch(s, a, seed + 4) > 0.55) return ink(out, ...cream);
         return patch ? ink(out, ...RED) : ink(out, ...BLACK, INK_DARK, "%#");
       case "ogon":
-        return ink(out, ...GOLD, INK_SHIMMER);
+        return ink(out, ...gold, INK_SHIMMER);
       default:
         // Chagoi.
         return ink(out, ORANGE[0] * (1 - 0.15 * across), ORANGE[1] * (1 - 0.15 * across), ORANGE[2], INK_SHIMMER);

@@ -13,9 +13,13 @@
  * splayed toes and webbed hind feet. Each eye is exactly one cell (white
  * with a solid black pupil, or a closed lid mid-blink), so the pair always
  * matches however the frog turns.
+ *
+ * On paper (the light theme) the skin is painted rather than lit: a fresh
+ * leaf green with dark ink texture, golden ridges, and gold eyes in place of
+ * white ones, which would vanish into the paper.
  */
 import { SHARED_TUNING, type Animal, type Creature, type Flock } from "../flock";
-import { INK_DARK, INK_GLASS, INK_LIT, ink, type RGB } from "../ink";
+import { INK_DARK, INK_GLASS, INK_LIT, INK_SCALE, ink, type RGB } from "../ink";
 import { angleDiff, clamp, frac, lerp, rand, smoothstep } from "../math";
 import type { Pen } from "../renderer";
 import { seg, spotted, toSegment } from "./shapes";
@@ -65,6 +69,28 @@ const EYE_WHITE: RGB = [240, 240, 228];
 const PUPIL: RGB = [16, 16, 12];
 const LID: RGB = [20, 30, 16];
 const WEB: RGB = [120, 190, 90];
+
+/** The colours that change with the theme, and how the skin is inked. */
+interface Look {
+  skin: RGB;
+  leg: RGB;
+  halo: RGB;
+  ridge: RGB;
+  web: RGB;
+  eye: RGB;
+  /** INK_LIT glows on the dark; INK_SCALE paints on paper, its glyphs darker than the skin. */
+  kind: number;
+}
+const DARK: Look = { skin: SKIN, leg: LEG, halo: HALO, ridge: RIDGE, web: WEB, eye: EYE_WHITE, kind: INK_LIT };
+const LIGHT: Look = {
+  skin: [84, 152, 56],
+  leg: [74, 136, 48],
+  halo: [164, 192, 100],
+  ridge: [198, 184, 104],
+  web: [72, 132, 52],
+  eye: [222, 176, 50],
+  kind: INK_SCALE,
+};
 
 type Joint = [number, number];
 /** Hind leg (hip, knee, ankle, foot) for the right side: folded in a Z at rest, kicked straight back mid-leap. */
@@ -124,7 +150,7 @@ export const frogs: Animal<Frog> = {
   area: 75000,
   scale: 0.95,
   speed: 80,
-  trail: { light: [80, 150, 170], dark: [110, 200, 220] },
+  trail: { light: [136, 176, 182], dark: [110, 200, 220] },
 
   create: (c) => ({ ...c, leaping: false, until: 0, aim: 0, s: 0, dur: 0.5, fromX: 0, fromY: 0, toX: 0, toY: 0 }),
 
@@ -227,6 +253,7 @@ function drawFrog(f: Frog, pen: Pen, flock: Flock<Frog>) {
   const S = f.span * (1 + 0.35 * h);
   const pose = { x: f.x, y: f.y, heading: f.heading, span: S, depth: f.depth, id: f.id };
   const out = pen.ink;
+  const { skin, leg, halo, ridge, web, eye, kind } = pen.theme === "light" ? LIGHT : DARK;
 
   // Legs: folded at rest, kicked straight back through the middle of a leap, tucking again to land.
   const kick = f.leaping ? smoothstep(0, 0.16, s) * (1 - smoothstep(0.72, 1, s)) : 0;
@@ -244,7 +271,7 @@ function drawFrog(f: Frog, pen: Pen, flock: Flock<Frog>) {
       const dir = Math.atan2(to[1] - from[1], to[0] - from[0]);
       for (let i = 0; i < n; i++) {
         const a = dir + (i / (n - 1) - 0.5) * fan;
-        pen.lineBody(pose, to[0], to[1] * side, to[0] + Math.cos(a) * len, (to[1] + Math.sin(a) * len) * side, WEB);
+        pen.lineBody(pose, to[0], to[1] * side, to[0] + Math.cos(a) * len, (to[1] + Math.sin(a) * len) * side, web);
       }
     };
     toes(hind[2], hind[3], 4, 0.075, 1.2);
@@ -256,13 +283,13 @@ function drawFrog(f: Frog, pen: Pen, flock: Flock<Frog>) {
     // Body: pale ridges down the back, dark spots with pale halos, a soft highlight down the middle.
     const hw = halfWidth(u, breathe);
     if (av <= hw && u > -0.29 && u < 0.3) {
-      if (Math.abs(av - 0.11) < 0.012 && u > -0.22 && u < 0.14) return ink(out, ...RIDGE, INK_LIT);
+      if (Math.abs(av - 0.11) < 0.012 && u > -0.22 && u < 0.14) return ink(out, ...ridge, kind);
       if (u < 0.1) {
         if (spotted(u, v, 0.085, 0.024, f.id)) return ink(out, ...SPOT, INK_DARK);
-        if (spotted(u, v, 0.085, 0.036, f.id)) return ink(out, ...HALO, INK_LIT);
+        if (spotted(u, v, 0.085, 0.036, f.id)) return ink(out, ...halo, kind);
       }
       const g = 0.9 + 0.2 * (1 - av / Math.max(hw, 1e-3));
-      return ink(out, SKIN[0] * g, SKIN[1] * g, SKIN[2] * g, INK_LIT);
+      return ink(out, skin[0] * g, skin[1] * g, skin[2] * g, kind);
     }
     // Webbing between the hind toes.
     const [fu, fv] = hind[3];
@@ -270,11 +297,11 @@ function drawFrog(f: Frog, pen: Pen, flock: Flock<Frog>) {
     const dir = Math.atan2(fv - av2, fu - au);
     const off = Math.atan2(av - fv, u - fu) - dir;
     if (Math.hypot(u - fu, av - fv) < 0.06 && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.5) {
-      return ink(out, ...WEB, INK_GLASS, ".");
+      return ink(out, ...web, INK_GLASS, ".");
     }
     // Banded legs.
     if (onLimb(hind, HIND_RADII, u, av) || onLimb(front, FRONT_RADII, u, av)) {
-      return frac(seg.t * 4.5) < 0.3 ? ink(out, ...BAND, INK_DARK) : ink(out, ...LEG, INK_LIT);
+      return frac(seg.t * 4.5) < 0.3 ? ink(out, ...BAND, INK_DARK) : ink(out, ...leg, kind);
     }
     return false;
   }, { light: 1 + 0.15 * h });
@@ -282,7 +309,7 @@ function drawFrog(f: Frog, pen: Pen, flock: Flock<Frog>) {
   // Eyes: exactly one cell each, so the pair always matches however the frog turns.
   for (const side of [-1, 1]) {
     pen.toWorld(pose, EYE[0], EYE[1] * side, at);
-    if (blinking) pen.spot(at.x, at.y, "-", LID, SKIN, f.depth);
-    else pen.spot(at.x, at.y, "●", PUPIL, EYE_WHITE, f.depth);
+    if (blinking) pen.spot(at.x, at.y, "-", LID, skin, f.depth);
+    else pen.spot(at.x, at.y, "●", PUPIL, eye, f.depth);
   }
 }

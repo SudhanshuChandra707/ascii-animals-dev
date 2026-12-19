@@ -13,7 +13,7 @@
  * the wings held flat.
  */
 import { SHARED_TUNING, type Animal, type Creature } from "../flock";
-import { INK_BODY, INK_DARK, INK_SHIMMER, INK_SPOT, ink } from "../ink";
+import { INK_BODY, INK_DARK, INK_SHIMMER, INK_SPOT, ink, type RGB } from "../ink";
 import { clamp, frac, rand, TAU } from "../math";
 
 interface Lobe {
@@ -36,6 +36,37 @@ const HIND: Lobe = { from: -1.45, to: 0.15, reach: 0.44, peak: 0.48, round: 0.42
 const FORE_ROOT = 0.06;
 const HIND_ROOT = -0.02;
 const BODY: [number, number, number] = [30, 30, 42];
+
+/** Wing paint: the margin's spots, the margin, the roots, the forewing's leading edge, and the blue (at r = 0 plus per unit of r). */
+interface Wing {
+  spot: RGB;
+  margin: RGB;
+  root: RGB;
+  lead: RGB;
+  blue: RGB;
+  blueR: RGB;
+}
+const DARK_WING: Wing = {
+  spot: [236, 240, 255],
+  margin: [22, 28, 62],
+  root: [26, 44, 110],
+  lead: [30, 50, 120],
+  blue: [50, 135, 255],
+  blueR: [70, 60, 0],
+};
+/**
+ * On paper the blue is laid on richer and deeper, like gouache, so it holds its colour instead of
+ * washing out; the margin is near-black ink, and the spots a pale sky blue so they read as spots
+ * rather than holes in the paper.
+ */
+const LIGHT_WING: Wing = {
+  spot: [200, 224, 255],
+  margin: [16, 20, 50],
+  root: [20, 34, 96],
+  lead: [24, 40, 108],
+  blue: [26, 92, 222],
+  blueR: [62, 70, 26],
+};
 const FLAP_HZ = 2.6;
 const GLIDE = 0.35;
 const FLUTTER = 1.3;
@@ -114,7 +145,7 @@ export const butterflies: Animal<Butterfly> = {
   area: 48000,
   scale: 1,
   speed: 90,
-  trail: { light: [70, 118, 226], dark: [96, 156, 255] },
+  trail: { light: [76, 120, 212], dark: [96, 156, 255] },
 
   create: (c) => ({ ...c, phase: rand(0, TAU), open: 1, glide: 0, glideUntil: 0, flutterX: 0, flutterY: 0 }),
 
@@ -173,6 +204,7 @@ export const butterflies: Animal<Butterfly> = {
     // The body yaws a touch with each beat.
     const pose = { x: b.x, y: b.y, heading: b.heading + 0.06 * Math.sin(b.phase), span: S, depth: b.depth, id: b.id };
     const minBody = pen.cw * 0.4;
+    const { spot, margin, root, lead, blue, blueR } = pen.theme === "light" ? LIGHT_WING : DARK_WING;
 
     pen.shape(pose, 0.75, (u, v) => {
       const av = Math.abs(v);
@@ -189,11 +221,11 @@ export const butterflies: Animal<Butterfly> = {
       const { t, r } = lobe;
       // Black margin with white spots on the forewing, dark roots and leading edge, shimmering blue.
       if (r > 0.86) {
-        if (part === 0 && r < 0.95 && Math.abs(frac(t * 5) - 0.5) < 0.14) ink(ink$, 236, 240, 255, INK_SPOT);
-        else ink(ink$, 22, 28, 62, INK_DARK);
-      } else if (r < 0.08) ink(ink$, 26, 44, 110, INK_DARK);
-      else if (part === 0 && t > 0.9) ink(ink$, 30, 50, 120, INK_DARK);
-      else ink(ink$, 50 + 70 * r, 135 + 60 * r, 255, INK_SHIMMER);
+        if (part === 0 && r < 0.95 && Math.abs(frac(t * 5) - 0.5) < 0.14) ink(ink$, spot[0], spot[1], spot[2], INK_SPOT);
+        else ink(ink$, margin[0], margin[1], margin[2], INK_DARK);
+      } else if (r < 0.08) ink(ink$, root[0], root[1], root[2], INK_DARK);
+      else if (part === 0 && t > 0.9) ink(ink$, lead[0], lead[1], lead[2], INK_DARK);
+      else ink(ink$, blue[0] + blueR[0] * r, blue[1] + blueR[1] * r, blue[2] + blueR[2] * r, INK_SHIMMER);
       return true;
     }, { light: 0.6 + 0.4 * b.open, tilt: b.open * 3 });
 
