@@ -34,7 +34,7 @@ export const QUALITY_DEFAULTS: QualityOptions = {
   lowFor: 2,
   high: 56,
   highFor: 3,
-  budgetMs: 9,
+  budgetMs: 12,
   floor: 0.7,
   detailStep: 0.1,
   minDensity: 0.5,
