@@ -268,13 +268,15 @@ export const whales: Animal<Whale> = {
     w.nextSpout = flock.time + rand(1, 14);
   },
 
+  /** The pointer is taken through flock.lure() in update, so skip the generic pull. */
+  nudge() {},
   update(w, flock, dt) {
     const k = flock.tuning as typeof DEFAULTS;
     const t = flock.time;
     const cruise = flock.cruise(w);
 
     // Long, lazy curves around the course, and a slow turn: whales don't steer hard.
-    let want = flock.heading + w.bias * k.spread + k.meander * 0.4 * Math.sin(t * 0.09 + w.id * 2.3);
+    let want = flock.lure(w, flock.heading + w.bias * k.spread + k.meander * 0.4 * Math.sin(t * 0.09 + w.id * 2.3));
     const acc = flock.begin();
     flock.separate(w, k.separation, 0.36);
     if (acc.x || acc.y) want = Math.atan2(Math.sin(want) * cruise + acc.y * 0.3, Math.cos(want) * cruise + acc.x * 0.3);

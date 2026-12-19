@@ -175,6 +175,8 @@ export const snails: Animal<Snail> = {
     s.slimeCount = 0;
   },
 
+  /** The pointer is taken through flock.lure() in update, so skip the generic pull. */
+  nudge() {},
   update(s, flock, dt) {
     const k = flock.tuning as typeof DEFAULTS;
     const t = flock.time;
@@ -193,7 +195,7 @@ export const snails: Animal<Snail> = {
     // A slow, gentle meander, and a lazy turn toward it (steering clear of snails at the same depth).
     s.wander += -s.wander * 0.12 * dt + rand(-1, 1) * Math.sqrt(dt) * 0.25;
     s.wander = clamp(s.wander, -0.7, 0.7);
-    let want = flock.heading + s.bias * k.spread + s.wander;
+    let want = flock.lure(s, flock.heading + s.bias * k.spread + s.wander);
     const acc = flock.begin();
     flock.separate(s, k.separation, 0.5);
     if (acc.x || acc.y) {

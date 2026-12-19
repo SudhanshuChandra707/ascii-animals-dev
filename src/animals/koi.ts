@@ -188,6 +188,8 @@ export const koi: Animal<Koi> = {
     if (food.length > 60) food.splice(0, food.length - 60);
   },
 
+  /** The pointer is taken through flock.lure() in update, so skip the generic pull. */
+  nudge() {},
   update(f, flock, dt) {
     const k = flock.tuning as typeof DEFAULTS;
     const t = flock.time;
@@ -195,7 +197,10 @@ export const koi: Animal<Koi> = {
     const meal = nearestFood(f, flock, k.foodRange);
     const hunger = meal ? 0.25 + 0.75 * pull : 0;
     // Otherwise lazy S-curves around the course, and a slow turn rate.
-    let want = meal ? Math.atan2(meal.y - f.y, meal.x - f.x) : flock.heading + f.bias * k.spread + k.meander * 0.6 * Math.sin(t * 0.35 + f.id * 1.7);
+    // (The pointer, with Cursor follow/avoid on, bends the S-curves; food always wins.)
+    let want = meal
+      ? Math.atan2(meal.y - f.y, meal.x - f.x)
+      : flock.lure(f, flock.heading + f.bias * k.spread + k.meander * 0.6 * Math.sin(t * 0.35 + f.id * 1.7));
     const acc = flock.begin();
     flock.separate(f, k.separation, 0.5);
     if (acc.x || acc.y) {

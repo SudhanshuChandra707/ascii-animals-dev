@@ -187,11 +187,13 @@ export interface WorldEvent {
 }
 
 const STARTLE_RADIUS = 240;
-/** The pointer reaches this far, px. */
+/** The pointer reaches this far (plus half the creature's size, so it reaches a whale's middle), px. */
 export const CURSOR_RADIUS = 320;
 /** The generic pull at full weight: px/s² on the velocity, and rad/s on the heading. */
-const CURSOR_PUSH = 520;
+const CURSOR_PUSH = 650;
 const CURSOR_TURN = 2.4;
+/** lure() bends a wanted heading at most this far toward (or away from) the pointer, radians. */
+const LURE_MAX = 1.1;
 /**
  * Size of the nearest individuals (before an animal's own scale) on a laptop-sized screen, about
  * 800px on the short side, px. Populations are tuned at this size; smaller screens draw everyone
@@ -221,6 +223,8 @@ export class Flock<C extends Creature = Creature> {
   densityScale = 1;
   /** The pointer, when the engine has Cursor follow/avoid on; applied after each animal's update. */
   cursor: Cursor | null = null;
+  /** Scratch output of pointerPull(): the way to go and how hard. */
+  private readonly pull = { x: 0, y: 0, weight: 0 };
 
   private nextId = 1;
 
@@ -359,22 +363,12 @@ export class Flock<C extends Creature = Creature> {
 
   /**
    * The pointer's pull on one creature, after its own update: strongest close up and for the near
-   * ones, nothing past CURSOR_RADIUS or while it's startled. Following eases off right at the
+   * ones, nothing past CURSOR_RADIUS (plus half its size) or while it's startled. Following eases off right at the
    * pointer so they gather round it instead of jittering on top of it.
    */
   private followCursor(c: C, cursor: Cursor, dt: number) {
-    if (c.gone || this.time < c.startledUntil) return;
-    const dx = cursor.x - c.x;
-    const dy = cursor.y - c.y;
-    const d = Math.hypot(dx, dy);
-    if (!(d < CURSOR_RADIUS) || d < 1e-3) return;
-    const fall = 1 - d / CURSOR_RADIUS;
-    let w = fall * fall * cursor.strength * (0.35 + 0.65 * c.depth);
-    const away = cursor.mode === "avoid" ? -1 : 1;
-    if (away > 0) w *= smoothstep(0, c.span * 0.6 + 24, d);
-    if (w <= 0) return;
-    const ux = (dx / d) * away;
-    const uy = (dy / d) * away;
+    if (!this.pointerPull(c, cursor)) return;
+    const { x: ux, y: uy, weight: w } = this.pull;
     if (this.animal.nudge) {
       this.animal.nudge(c, ux, uy, w, this, dt);
       return;
@@ -382,6 +376,37 @@ export class Flock<C extends Creature = Creature> {
     c.vx += ux * w * CURSOR_PUSH * dt;
     c.vy += uy * w * CURSOR_PUSH * dt;
     c.heading += clamp(angleDiff(c.heading, Math.atan2(uy, ux)), -1, 1) * w * CURSOR_TURN * dt;
+  }
+
+  /** Work out the pointer's pull on c into this.pull; false when there is none. */
+  private pointerPull(c: C, cursor: Cursor) {
+    if (c.gone || this.time < c.startledUntil) return false;
+    const dx = cursor.x - c.x;
+    const dy = cursor.y - c.y;
+    const d = Math.hypot(dx, dy);
+    const reach = CURSOR_RADIUS + c.span * 0.5;
+    if (!(d < reach) || d < 1e-3) return false;
+    const fall = 1 - d / reach;
+    let w = fall * fall * cursor.strength * (0.35 + 0.65 * c.depth);
+    const away = cursor.mode === "avoid" ? -1 : 1;
+    if (away > 0) w *= smoothstep(0, Math.min(c.span * 0.6, 90) + 24, d);
+    if (w <= 0) return false;
+    this.pull.x = (dx / d) * away;
+    this.pull.y = (dy / d) * away;
+    this.pull.weight = w;
+    return true;
+  }
+
+  /**
+   * For animals that steer by turning toward a heading they want each step (and so would turn
+   * straight back from the generic pull): the heading they want, bent toward the pointer (or away
+   * from it) by its pull. Returns `want` unchanged when the pointer is off or out of reach.
+   */
+  lure(c: C, want: number) {
+    const cursor = this.cursor;
+    if (!cursor || !cursor.active || cursor.mode === "off" || cursor.strength <= 0 || !this.pointerPull(c, cursor)) return want;
+    const { x, y, weight } = this.pull;
+    return want + clamp(angleDiff(want, Math.atan2(y, x)), -LURE_MAX, LURE_MAX) * Math.min(1, weight * 1.6);
   }
 
   /** Add or remove individuals until the population matches the tuning. */

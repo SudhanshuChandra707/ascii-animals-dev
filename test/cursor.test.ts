@@ -53,7 +53,7 @@ describe("cursor", () => {
     for (const tweak of [
       (s: ReturnType<typeof setup>) => (s.flock.cursor!.mode = "off"),
       (s: ReturnType<typeof setup>) => (s.flock.cursor!.active = false),
-      (s: ReturnType<typeof setup>) => (s.flock.cursor!.x = 500 + CURSOR_RADIUS + 1),
+      (s: ReturnType<typeof setup>) => (s.flock.cursor!.x = 500 + CURSOR_RADIUS + s.c.span / 2 + 1),
       (s: ReturnType<typeof setup>) => (s.c.startledUntil = 99),
     ]) {
       const s = setup("follow");
