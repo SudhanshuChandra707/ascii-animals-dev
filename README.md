@@ -97,6 +97,25 @@ Options go after the file's address, e.g. `ascii-zoo-wallpaper.html?scene=pond&w
 stay), `theme=clock|auto|light|dark`, `weather=clear|rain|snow|mix`, `fps=` (0 uncaps it),
 `pointer=follow|avoid` (if the tool passes the mouse through), `density=`, `detail=`, `glyphs=`.
 
+### On a phone
+
+`phone/` is a small app for phones and tablets: the animals full screen as a living wallpaper.
+**Touch and hold the top-left corner for 2 seconds** (a ring fills as you hold) and a side menu opens
+with every option: what to show (cycle the scenes, the animals or everything, or pick one), how
+often it changes, theme (day & night, system, light, dark), weather, mood (calm, swarm, slow-mo,
+surprise me), how many, speed, size, detail, what touching the screen does, sound and volume,
+frames a second, glyphs, keeping the screen on, full screen. Everything is remembered.
+
+```sh
+npm run phone          # try it (it's on your network too: open the address it prints on your phone)
+npm run build:phone    # dist-phone/: put it on any static host with https
+```
+
+Served over https it installs: add it to the home screen and it opens full screen with no browser
+around it, works offline and keeps the screen awake. (Phones don't let a web page be the system
+wallpaper behind your icons; on Android, an app that sets an HTML page as a live wallpaper can
+show `dist-wallpaper/ascii-zoo-wallpaper.html`.)
+
 ## Using it
 
 On npm as `ascii-zoo` (no dependencies; React is optional):
@@ -169,6 +188,7 @@ A React component is in `ascii-zoo/react`: `<AsciiAnimals animal="koi" theme="da
 - `src/sound.ts`: the soundscape (Web Audio, every sound synthesised, off until you turn it on)
 - `share.ts`: the demo's share links
 - `wallpaper.html` and `wallpaper.ts`: the desktop wallpaper (`npm run build:wallpaper`)
+- `phone/`: the phone app (`npm run phone`, `npm run build:phone`)
 
 ## Publishing to Pocket Studio
 

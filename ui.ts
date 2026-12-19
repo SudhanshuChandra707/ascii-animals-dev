@@ -12,6 +12,13 @@ export function themeAt(date = new Date()): "light" | "dark" {
   return h >= DAY_FROM && h < NIGHT_FROM ? "light" : "dark";
 }
 
+/** Weather for the next show: "mix" is clear most of the time, now and then rain or snow. */
+export function weatherFor(setting: "clear" | "rain" | "snow" | "mix", random = Math.random): "clear" | "rain" | "snow" {
+  if (setting !== "mix") return setting;
+  const r = random();
+  return r < 0.6 ? "clear" : r < 0.85 ? "rain" : "snow";
+}
+
 /** Where the greeting's name is remembered, next to the animals' saved tweaks. */
 export const NAME_KEY = "ascii-animals:name";
 const NAME_MAX = 40;

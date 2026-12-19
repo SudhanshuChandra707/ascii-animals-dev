@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>ascii-zoo</title>
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#06070c" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="ascii-zoo" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="stylesheet" href="./phone.css" />
+  </head>
+  <body>
+    <canvas aria-hidden="true"></canvas>
+
+    <!-- Touch and hold here for 2 seconds to open the menu; the ring fills while you hold. -->
+    <div class="corner" aria-hidden="true">
+      <svg class="ring" viewBox="0 0 36 36" width="36" height="36">
+        <circle class="ring-track" cx="18" cy="18" r="15" />
+        <circle class="ring-fill" cx="18" cy="18" r="15" pathLength="1" />
+      </svg>
+    </div>
+    <div class="hint" role="status" hidden>Touch and hold the top-left corner for 2 seconds for settings</div>
+
+    <div class="scrim" hidden></div>
+    <aside class="menu" aria-label="Settings" hidden>
+      <header class="menu-head">
+        <h1>ascii-zoo</h1>
+        <button type="button" class="menu-close" aria-label="Close settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
+      </header>
+      <div class="menu-body"></div>
+    </aside>
+
+    <script type="module" src="./phone.ts"></script>
+  </body>
+</html>

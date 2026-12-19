@@ -13,8 +13,8 @@
  *   pointer=off|follow|avoid  if the wallpaper tool passes the mouse through (default off)
  *   density=1  detail=1.3  glyphs=auto|text|atlas
  */
-import { ANIMAL_KEYS, AnimalEngine, SCENE_KEYS, SCENES, type AnimalKey, type CursorMode, type GlyphSetting, type SceneKey, type Theme, type WeatherKind } from "./src";
-import { themeAt } from "./ui";
+import { ANIMAL_KEYS, AnimalEngine, SCENE_KEYS, SCENES, type AnimalKey, type CursorMode, type GlyphSetting, type SceneKey, type Theme } from "./src";
+import { themeAt, weatherFor } from "./ui";
 
 /** What the wallpaper shows: an animal, or "scene:" and a scene. */
 type Show = AnimalKey | `scene:${SceneKey}`;
@@ -56,12 +56,7 @@ export function wallpaperOptions(query: string) {
 
 export type WallpaperOptions = ReturnType<typeof wallpaperOptions>;
 
-/** Weather for the next show: "mix" is clear most of the time, now and then rain or snow. */
-export function weatherFor(setting: WallpaperOptions["weather"], random = Math.random): WeatherKind {
-  if (setting !== "mix") return setting;
-  const r = random();
-  return r < 0.6 ? "clear" : r < 0.85 ? "rain" : "snow";
-}
+export { weatherFor };
 
 function start() {
   const o = wallpaperOptions(location.search);

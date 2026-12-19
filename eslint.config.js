@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["node_modules/", "dist/", "dist-lib/", "dist-wallpaper/", "coverage/", ".claude/"],
+    ignores: ["node_modules/", "dist/", "dist-lib/", "dist-wallpaper/", "dist-phone/", "coverage/", ".claude/"],
   },
   js.configs.recommended,
   // Syntax-only (not type-aware) rules, so linting stays fast.

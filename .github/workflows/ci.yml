@@ -33,3 +33,5 @@ jobs:
         run: npm run build:lib
       - name: Build wallpaper
         run: npm run build:wallpaper
+      - name: Build phone app
+        run: npm run build:phone
