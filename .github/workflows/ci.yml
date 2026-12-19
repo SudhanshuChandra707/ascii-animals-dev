@@ -31,3 +31,5 @@ jobs:
         run: npm run build
       - name: Build library
         run: npm run build:lib
+      - name: Build wallpaper
+        run: npm run build:wallpaper
