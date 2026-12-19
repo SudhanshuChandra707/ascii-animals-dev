@@ -2,54 +2,118 @@
 
 Animals drawn as ASCII on a canvas, crossing the screen along one course. Zero dependencies.
 
-Pick one from the row of animals in the top bar. Dark mode only, and each animal has its own colour:
+Pick one from the row of animals in the top bar, or a scene of several further along it. Each
+animal has its own colour, in a dark theme (ink) and a light one (paper):
 
 | Animal | How it moves |
 |---|---|
 | Butterfly | blue morphos on migration: flutter, zigzag, glide with wings flat |
 | Koi | lazy S-curves on bendy spines; kohaku, sanke, showa, ogon and chagoi; tap to drop food and koi close by swim over to eat |
-| Jellyfish | bioluminescent magenta: each pulse lights the bell up, then the glow eases out; frilly twisting arms, marine snow (made for dark mode) |
-| Dragonfly | emerald hawkers: hover, dart, cruise along for a while; white eyes with black pupils on the nearer ones, a striped green thorax, a dark body banded emerald, clear veined wings with a sweeping glint (made for dark mode) |
+| Jellyfish | bioluminescent magenta: each pulse lights the bell up, then the glow eases out; frilly twisting arms, marine snow |
+| Dragonfly | emerald hawkers: hover, dart, cruise along for a while; white eyes with black pupils on the nearer ones, a striped green thorax, clear veined wings with a sweeping glint |
 | Frog | spotted leopard frogs that sit, breathe and blink, then leap in an arc (bigger at the top), with a splash on landing |
-| Crane | red-crowned, after the paintings: each flies its own way along the course, flapping at its own pace and gliding now and then (Folding flap in Tweaks for a slow downstroke and a quick, wrist-folding upstroke); broad white wings with splayed fingers and black secondaries, a red crown, dark eyes on the nearer ones |
+| Crane | red-crowned, after the paintings: each flies its own way, flapping at its own pace and gliding now and then; broad white wings with splayed fingers and black secondaries, a red crown |
 | Crab | scuttle sideways in bursts, legs stepping, footprints in the sand; tap and they bolt away, claws up |
+| Firefly | drift through a summer night, each flashing in its own rhythm; neighbours fall into step and patches flash together |
+| Bat | hawk insects at dusk with erratic jinks and flutters |
+| Minnow | a silvery school streaming along, snaking and flashing as it turns |
+| Whale | humpbacks seen from above, huge and slow, now and then a spout |
+| Snail | garden snails crawling in a stretch-and-catch-up rhythm, leaving a silvery slime trail |
+| Penguin | king penguins waddling in loose lines, now and then sliding on their bellies |
+| Starling | a murmuration: each bird keeps to its nearest neighbours, and a scare ripples through the flock |
+
+Scenes put a few animals that belong together on screen at once, interleaved near over far:
+
+| Scene | Animals |
+|---|---|
+| Pond | koi, frogs, dragonflies |
+| Night | fireflies, bats |
+| Sky | cranes, starlings |
+| Sea | jellyfish, whales, minnows |
+| Shore | crabs, penguins |
+| Garden | butterflies, snails |
 
 Everywhere:
 
 - smaller ones are farther away: they move slower and fade into the background
 - whoever leaves downstream comes back in upstream
 - **click** to startle the ones nearby (each animal reacts its own way)
-- the last animal picked is remembered between visits
-- a liquid-glass chat input in the middle, a concept redesign after Dia's AI input (not affiliated with Dia):
-  Dia's dome (`public/dia-logo.png`, cut out of a screenshot) and a greeting by the time of day
-  ("Still up, Stephen?" after 10pm) above it, then "Ask anything...",
-  "Add tabs or files", voice and send (UI only: Enter fires a `chat:submit` event on the form with `{ text }`); the refraction
-  uses an SVG filter in Chromium and falls back to frosted glass elsewhere
-- a **Tweaks** panel (top right): shared Movement and Look sliders plus each animal's own,
-  saved per animal; double-click a label to reset it, **Copy** exports what you changed as JSON
+- the last animal or scene picked is remembered between visits
+- top left: switch between the **light and dark theme** (it follows the system until you pick one,
+  then remembers), and turn **sound** on: a gentle synthesised ambience for whatever is on screen,
+  and a soft sound where you click
+- a liquid-glass chat input in the middle with a greeting by the time of day ("Still up?" after
+  10pm; click it to add your name) above it, then "Ask anything...", "Add tabs or files", voice and
+  send (UI only: Enter fires a `chat:submit` event on the form with `{ text }`); the refraction uses
+  an SVG filter in Chromium and falls back to frosted glass elsewhere
+- a **Tweaks** panel (top right):
+  - the scene's settings: the pointer (animals follow it or shy away from it), weather (rain or
+    snow, falling under the animals), theme and sound volume; in a scene, which animal to tweak
+  - Movement and Look sliders plus each animal's own, saved per animal (in scenes too); double-click
+    a label to reset it, **Copy** exports what you changed as JSON
+  - Performance: auto quality (bigger cells, then fewer animals, while the frame rate is low), a
+    frame-rate readout, and export as PNG, text or five seconds of WebM video
 
 ```sh
 npm install && npm run dev
 ```
 
-`?animal=koi` picks an animal, `?count=60` pins how many.
+`?animal=koi` picks an animal, `?scene=pond` a scene, `?count=60` pins how many,
+`?theme=light` and `?weather=rain` preview a theme or weather without saving them.
+
+## Using it
 
 ```ts
-import { AnimalEngine } from "./src";
+import { AnimalEngine, SCENES, Soundscape } from "ascii-animals";
 
 const engine = new AnimalEngine(canvas, { animal: "jellyfish", theme: "dark", tuning: { speed: 1.4 } });
 engine.setAnimal("cranes");
 engine.set("density", 2);
+
+// Several animals at once: one flock and one set of knobs each.
+engine.setAnimals(SCENES.pond.animals); // or ["koi", "frogs"], or [{ animal: "koi", share: 0.6, tuning: { speed: 2 } }]
+engine.set("speed", 1.5, "frogs"); // without an animal, set() changes the first one (detail and grid: all)
+engine.tuningOf("koi"); // that animal's live knobs
+
+engine.setTheme("light");
+engine.setCursor("follow", 1); // "off" | "follow" | "avoid", strength 0–2
+engine.setWeather("rain"); // "clear" | "rain" | "snow"
+
+engine.autoQuality = true; // off by default
+const stop = engine.on("stats", ({ fps, frameMs, detail, density }) => console.log(fps, frameMs, detail, density));
+engine.fps; // smoothed
+
+await engine.toPNG(); // Blob
+engine.toText(); // one line per row of cells
+if (AnimalEngine.canRecord) await engine.record(5); // WebM Blob
+
+engine.destroy(); // removes every listener
+
+// Sound: off until enabled, which has to happen in a click or key handler.
+const sound = new Soundscape({ volume: 0.6 });
+sound.setAnimals(["koi", "frogs"]);
+button.onclick = () => sound.setEnabled(!sound.enabled);
+canvas.addEventListener("pointerdown", (e) => sound.poke(1, (e.clientX / innerWidth) * 2 - 1));
 ```
+
+Everything new is off by default: without these calls the engine looks and behaves as before.
+With `prefers-reduced-motion` it draws stills (a click jumps ahead to show the reaction), and the
+pointer and weather don't animate.
+
+A React component is in `ascii-animals/react` (`<AsciiAnimals animal="koi" theme="dark" />`).
 
 ## How it's put together
 
 - `src/flock.ts`: the world every animal shares (population, depth, the course, re-entry,
-  startle, steering helpers) and the shared knobs
+  startle, the pointer's pull, steering helpers) and the shared knobs
 - `src/renderer.ts`: the ASCII renderer and the `Pen` animals draw with (supersampled
-  silhouettes, line glyphs, dots, the trail)
-- `src/animals/*.ts`: one file per animal: its behaviour, shape, paint and its own knobs
-- `src/engine.ts`: the loop, resizing, input and switching animals
+  silhouettes, line glyphs, dots, the trail); a layer per animal, so several share one cell buffer
+  drawn far to near, each with its own trail colour; overlays draw under the animals
+- `src/animals/*.ts`: one file per animal: its behaviour, shape, paint (per theme, on
+  `pen.theme`) and its own knobs
+- `src/engine.ts`: the loop, resizing, input, switching animals and scenes, stats, exports
+- `src/scenes.ts`, `src/weather.ts`, `src/quality.ts` (auto quality, pure logic),
+  `src/sound.ts` (the soundscape: Web Audio, every sound synthesised)
 
 ## Publishing to Pocket Studio
 
