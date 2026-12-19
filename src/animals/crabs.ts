@@ -138,6 +138,15 @@ export const crabs: Animal<Crab> = {
     c.alarm = Math.max(0, c.alarm - dt * 0.7);
   },
 
+  /**
+   * The pointer only leans on a crab mid-scuttle: a resting one stays put rather than sliding, and
+   * the burst-and-rest rhythm is its own. The body keeps facing across the way it goes.
+   */
+  nudge(c, ux, uy, weight, _flock, dt) {
+    if (!c.running) return;
+    c.vx += ux * weight * 420 * dt;
+    c.vy += uy * weight * 420 * dt;
+  },
   startle(c, dx, dy, strength, flock) {
     const k = flock.tuning as typeof DEFAULTS;
     if (k.scare <= 0) return;
