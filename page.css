@@ -673,7 +673,7 @@ svg { display: block; }
   body:has(.tweaks:not([hidden])) .choices { max-width: max(240px, calc(100vw - 660px)); }
 }
 
-/* Theme and sound, top left. */
+/* The theme switch, top left. */
 .quick {
   top: 16px;
   left: 16px;
@@ -691,10 +691,6 @@ svg { display: block; }
 .quick .icon-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 /* The theme button shows what it switches to. */
 [data-theme="dark"] .quick .moon, [data-theme="light"] .quick .sun { display: none; }
-.quick .sound .mute { display: none; }
-.quick .sound[aria-pressed="false"] .waves { display: none; }
-.quick .sound[aria-pressed="false"] .mute { display: inline; }
-.quick .sound[aria-pressed="true"] { color: var(--accent); }
 
 /* A few options as small buttons (Pointer, Weather, Theme…). */
 .tweaks-row.select { grid-template-columns: auto 1fr; }

@@ -40,15 +40,14 @@ Everywhere:
 - **click** to startle the ones nearby (each animal reacts its own way)
 - the last animal or scene picked is remembered between visits
 - top left: switch between the **light and dark theme** (it follows the system until you pick one,
-  then remembers), and turn **sound** on: a gentle synthesised ambience for whatever is on screen,
-  and a soft sound where you click
+  then remembers)
 - a liquid-glass chat input in the middle with a greeting by the time of day ("Still up?" after
   10pm; click it to add your name) above it, then "Ask anything...", "Add tabs or files", voice and
   send (UI only: Enter fires a `chat:submit` event on the form with `{ text }`); the refraction uses
   an SVG filter in Chromium and falls back to frosted glass elsewhere
 - a **Tweaks** panel (top right):
   - the scene's settings: the pointer (animals follow it or shy away from it), weather (rain or
-    snow, falling under the animals), theme and sound volume; in a scene, which animal to tweak
+    snow, falling under the animals) and theme; in a scene, which animal to tweak
   - Movement and Look sliders plus each animal's own, saved per animal (in scenes too); double-click
     a label to reset it, **Copy** exports what you changed as JSON
   - Performance: auto quality (bigger cells, then fewer animals, while the frame rate is low), a
@@ -64,7 +63,7 @@ npm install && npm run dev
 ## Using it
 
 ```ts
-import { AnimalEngine, SCENES, Soundscape } from "ascii-animals";
+import { AnimalEngine, SCENES } from "ascii-animals";
 
 const engine = new AnimalEngine(canvas, { animal: "jellyfish", theme: "dark", tuning: { speed: 1.4 } });
 engine.setAnimal("cranes");
@@ -88,12 +87,6 @@ engine.toText(); // one line per row of cells
 if (AnimalEngine.canRecord) await engine.record(5); // WebM Blob
 
 engine.destroy(); // removes every listener
-
-// Sound: off until enabled, which has to happen in a click or key handler.
-const sound = new Soundscape({ volume: 0.6 });
-sound.setAnimals(["koi", "frogs"]);
-button.onclick = () => sound.setEnabled(!sound.enabled);
-canvas.addEventListener("pointerdown", (e) => sound.poke(1, (e.clientX / innerWidth) * 2 - 1));
 ```
 
 Everything new is off by default: without these calls the engine looks and behaves as before.
@@ -113,8 +106,7 @@ A React component is in `ascii-animals/react`: `<AsciiAnimals animal="koi" theme
 - `src/animals/*.ts`: one file per animal: its behaviour, shape, paint (per theme, on
   `pen.theme`) and its own knobs
 - `src/engine.ts`: the loop, resizing, input, switching animals and scenes, stats, exports
-- `src/scenes.ts`, `src/weather.ts`, `src/quality.ts` (auto quality, pure logic),
-  `src/sound.ts` (the soundscape: Web Audio, every sound synthesised)
+- `src/scenes.ts`, `src/weather.ts`, `src/quality.ts` (auto quality, pure logic)
 
 ## Publishing to Pocket Studio
 
