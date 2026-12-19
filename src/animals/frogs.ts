@@ -287,30 +287,51 @@ function drawFrog(f: Frog, pen: Pen, flock: Flock<Frog>) {
     toes(front[1], front[2], 3, 0.045, 1.1);
   }
 
+  // Where the legs and webbing can be (|v|, so one side covers both): every joint, widened by the
+  // thickest limb and the webbing's reach. Most of the shape's box is empty, so a sample outside
+  // the body and this box is done at once, without the limb and webbing tests.
+  let lu0 = Infinity;
+  let lu1 = -Infinity;
+  let lv0 = Infinity;
+  let lv1 = -Infinity;
+  for (const [ju, jv] of hind.concat(front)) {
+    lu0 = Math.min(lu0, ju);
+    lu1 = Math.max(lu1, ju);
+    lv0 = Math.min(lv0, jv);
+    lv1 = Math.max(lv1, jv);
+  }
+  const REACH = 0.061; // > the webbing's 0.06 and the thickest limb's 0.056
+  lu0 -= REACH;
+  lu1 += REACH;
+  lv0 -= REACH;
+  lv1 += REACH;
+  const [fu, fv] = hind[3];
+  const webDir = Math.atan2(fv - hind[2][1], fu - hind[2][0]);
+
   pen.shape(pose, 0.9, (u, v) => {
     const av = Math.abs(v);
     // Body: pale ridges down the back, dark spots with pale halos, a soft highlight down the middle.
-    const hw = halfWidth(u, breathe);
-    if (av <= hw && u > -0.29 && u < 0.3) {
-      if (Math.abs(av - 0.11) < 0.012 && u > -0.22 && u < 0.14) return ink(out, ...ridge, kind);
-      if (u < 0.1) {
-        if (spotted(u, v, 0.085, 0.024, f.id)) return ink(out, ...SPOT, INK_DARK);
-        if (spotted(u, v, 0.085, 0.036, f.id)) return ink(out, ...halo, kind);
+    if (u > -0.29 && u < 0.3) {
+      const hw = halfWidth(u, breathe);
+      if (av <= hw) {
+        if (Math.abs(av - 0.11) < 0.012 && u > -0.22 && u < 0.14) return ink(out, ridge[0], ridge[1], ridge[2], kind);
+        if (u < 0.1) {
+          if (spotted(u, v, 0.085, 0.024, f.id)) return ink(out, SPOT[0], SPOT[1], SPOT[2], INK_DARK);
+          if (spotted(u, v, 0.085, 0.036, f.id)) return ink(out, halo[0], halo[1], halo[2], kind);
+        }
+        const g = 0.9 + 0.2 * (1 - av / Math.max(hw, 1e-3));
+        return ink(out, skin[0] * g, skin[1] * g, skin[2] * g, kind);
       }
-      const g = 0.9 + 0.2 * (1 - av / Math.max(hw, 1e-3));
-      return ink(out, skin[0] * g, skin[1] * g, skin[2] * g, kind);
     }
+    if (u < lu0 || u > lu1 || av < lv0 || av > lv1) return false;
     // Webbing between the hind toes.
-    const [fu, fv] = hind[3];
-    const [au, av2] = hind[2];
-    const dir = Math.atan2(fv - av2, fu - au);
-    const off = Math.atan2(av - fv, u - fu) - dir;
-    if (Math.hypot(u - fu, av - fv) < 0.06 && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.5) {
-      return ink(out, ...web, INK_GLASS, ".");
+    if (Math.hypot(u - fu, av - fv) < 0.06) {
+      const off = Math.atan2(av - fv, u - fu) - webDir;
+      if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.5) return ink(out, web[0], web[1], web[2], INK_GLASS, ".");
     }
     // Banded legs.
     if (onLimb(hind, HIND_RADII, u, av) || onLimb(front, FRONT_RADII, u, av)) {
-      return frac(seg.t * 4.5) < 0.3 ? ink(out, ...BAND, INK_DARK) : ink(out, ...leg, kind);
+      return frac(seg.t * 4.5) < 0.3 ? ink(out, BAND[0], BAND[1], BAND[2], INK_DARK) : ink(out, leg[0], leg[1], leg[2], kind);
     }
     return false;
   }, { light: 1 + 0.15 * h });
