@@ -6,6 +6,7 @@ import {
   SCENE_KEYS,
   SCENES,
   SHARED_CONTROLS,
+  Soundscape,
   type AnimalKey,
   type CursorMode,
   type KnobSpec,
@@ -76,9 +77,10 @@ interface Prefs {
   cursorStrength: number;
   weather: WeatherKind;
   autoQuality: boolean;
+  volume: number;
 }
 
-const PREF_DEFAULTS: Prefs = { cursor: "off", cursorStrength: 1, weather: "clear", autoQuality: false };
+const PREF_DEFAULTS: Prefs = { cursor: "off", cursorStrength: 1, weather: "clear", autoQuality: false, volume: 0.6 };
 const CURSOR_MODES: CursorMode[] = ["off", "follow", "avoid"];
 const WEATHERS: WeatherKind[] = ["clear", "rain", "snow"];
 
@@ -95,6 +97,7 @@ function loadPrefs(): Prefs {
     cursorStrength: num(raw.cursorStrength, 0, 2, PREF_DEFAULTS.cursorStrength),
     weather: WEATHERS.includes(raw.weather as WeatherKind) ? (raw.weather as WeatherKind) : PREF_DEFAULTS.weather,
     autoQuality: typeof raw.autoQuality === "boolean" ? raw.autoQuality : PREF_DEFAULTS.autoQuality,
+    volume: num(raw.volume, 0, 1, PREF_DEFAULTS.volume),
   };
 }
 
@@ -141,6 +144,8 @@ const engine = new AnimalEngine(canvas, {
 // For poking at it from the console.
 (window as unknown as { engine: AnimalEngine }).engine = engine;
 
+const sound = new Soundscape({ volume: prefs.volume });
+sound.setAnimals(animalsOf(pick));
 
 // ── tweak panel: the scene's settings, then one animal's knobs (Movement, its own, Look) ──
 
@@ -251,6 +256,18 @@ function sceneControls(): [string, Control[]][] {
       options: [{ value: "auto", label: "Auto" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }],
       get: () => themeChoice ?? "auto",
       set: (v) => setTheme(asTheme(v)),
+    },
+    {
+      kind: "range",
+      label: "Volume",
+      hint: "How loud the sound is, once it's on (the speaker button, top left).",
+      min: 0, max: 1, step: 0.01, def: PREF_DEFAULTS.volume,
+      get: () => prefs.volume,
+      set: (v) => {
+        prefs.volume = v;
+        sound.setVolume(v);
+        savePrefs();
+      },
     },
   );
   const performance: Control[] = [
@@ -396,13 +413,15 @@ mountChoices(
     tweaking = animals[0];
     for (const [i, key] of animals.entries()) if (i > 0) applySaved(key, false);
     remount();
+    sound.setAnimals(animals);
     write("animal", pick);
   },
 );
 
-// ── quick switch, top left: the theme ──
+// ── quick switches, top left: theme and sound ──
 
 const themeButton = document.querySelector<HTMLButtonElement>(".quick .theme")!;
+const soundButton = document.querySelector<HTMLButtonElement>(".quick .sound")!;
 
 /** Pick a theme (null: follow the system); remembered unless it came from ?theme=. */
 function setTheme(choice: Theme | null, remember = true) {
@@ -426,6 +445,24 @@ function applyTheme() {
 systemLight.addEventListener("change", () => themeChoice === null && applyTheme());
 themeButton.addEventListener("click", () => setTheme(currentTheme() === "light" ? "dark" : "light"));
 applyTheme();
+
+// No Web Audio: no sound button.
+if (!sound.supported) soundButton.hidden = true;
+function showSound() {
+  soundButton.setAttribute("aria-pressed", String(sound.enabled));
+  soundButton.title = sound.enabled ? "Sound off" : "Sound on";
+}
+soundButton.addEventListener("click", () => {
+  // Starting audio needs a click like this one.
+  sound.setEnabled(!sound.enabled);
+  showSound();
+});
+showSound();
+
+// A click on the scene startles the animals; with sound on, it makes a soft sound there too.
+canvas.addEventListener("pointerdown", (e) => {
+  if (sound.enabled) sound.poke(1, (e.clientX / window.innerWidth) * 2 - 1);
+});
 
 mountComposer();
 mountGreeting();
