@@ -46,8 +46,14 @@ Everywhere:
   send (UI only: Enter fires a `chat:submit` event on the form with `{ text }`); the refraction uses
   an SVG filter in Chromium and falls back to frosted glass elsewhere
 - a **Tweaks** panel (top right):
+  - presets: **Calm** (fewer, slower, gentler), **Swarm** (many more, packed closer), **Slow-mo**
+    (a third of the speed, wings, tails and blinks too) and **Dice** (a random variation), for
+    every animal on screen
   - the scene's settings: the pointer (animals follow it or shy away from it), weather (rain or
     snow, falling under the animals) and theme; in a scene, which animal to tweak
+  - **Copy link** shares the view: the animal or scene, its tweaks, weather and pointer go in the
+    URL (`?scene=pond&weather=rain&t=koi.speed:2,frogs.hop:1.25`). Whoever opens it sees it as you
+    do, without it replacing their own saved tweaks
   - Movement and Look sliders plus each animal's own, saved per animal (in scenes too); double-click
     a label to reset it, **Copy** exports what you changed as JSON
   - Performance: auto quality (bigger cells, then fewer animals, while the frame rate is low), a
@@ -59,6 +65,20 @@ npm install && npm run dev
 
 `?animal=koi` picks an animal, `?scene=pond` a scene, `?count=60` pins how many,
 `?theme=light` and `?weather=rain` preview a theme or weather without saving them.
+
+### In a terminal
+
+The same animals, as coloured ASCII in your terminal (24-bit colour, or 256 colours, or none with
+`NO_COLOR`):
+
+```sh
+npm run terminal -- pond --theme light --weather rain
+npx ascii-animals koi            # once it's installed from npm
+```
+
+Keys: **n** / **p** (or the arrows) switch animal or scene, **t** theme, **w** weather, **s**
+startle, **space** pause, **q** quit. Piped into a file, or with `--once`, it prints a single frame.
+`--help` lists the rest.
 
 ## Using it
 
@@ -93,6 +113,10 @@ Everything new is off by default: without these calls the engine looks and behav
 With `prefers-reduced-motion` it draws stills (a click jumps ahead to show the reaction), and the
 pointer and weather don't animate.
 
+Presets work on any animal: `presetTuning(ANIMALS.koi, "swarm")` and `randomTuning(ANIMALS.koi)`
+give the knob values to `engine.set()`. `TerminalScene` and `TerminalRenderer` draw to text with
+ANSI colours, in node or anywhere else; `CellRenderer` is the renderer without the canvas.
+
 A React component is in `ascii-animals/react`: `<AsciiAnimals animal="koi" theme="dark" />`, or
 `<AsciiAnimals animals={SCENES.pond.animals} weather="rain" cursor="follow" autoQuality onStats={…} />`.
 
@@ -102,11 +126,15 @@ A React component is in `ascii-animals/react`: `<AsciiAnimals animal="koi" theme
   startle, the pointer's pull, steering helpers) and the shared knobs
 - `src/renderer.ts`: the ASCII renderer and the `Pen` animals draw with (supersampled
   silhouettes, line glyphs, dots, the trail); a layer per animal, so several share one cell buffer
-  drawn far to near, each with its own trail colour; overlays draw under the animals
+  drawn far to near, each with its own trail colour; overlays draw under the animals.
+  `CellRenderer` does all of that without a DOM; `AsciiRenderer` paints it on a canvas
 - `src/animals/*.ts`: one file per animal: its behaviour, shape, paint (per theme, on
   `pen.theme`) and its own knobs
 - `src/engine.ts`: the loop, resizing, input, switching animals and scenes, stats, exports
-- `src/scenes.ts`, `src/weather.ts`, `src/quality.ts` (auto quality, pure logic)
+- `src/scenes.ts`, `src/weather.ts`, `src/quality.ts` (auto quality, pure logic),
+  `src/presets.ts` (presets and Dice)
+- `src/terminal.ts` and `src/cli.ts`: the terminal version (`ascii-animals` on the command line)
+- `share.ts`: the demo's share links
 
 ## Publishing to Pocket Studio
 

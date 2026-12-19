@@ -56,8 +56,10 @@ function main() {
 /** One frame, a few seconds in, printed as it is (no screen switching): for files and pipes. */
 function once(o: TerminalOptions) {
   const scene = new TerminalScene(o.pick, o);
-  const cols = process.stdout.columns ?? 100;
-  const rows = (process.stdout.rows ?? 31) - 1;
+  // Piped, there's no terminal to measure: COLUMNS and LINES if they're set, else 100 × 31.
+  const env = (name: string, fallback: number) => Number(process.env[name]) || fallback;
+  const cols = process.stdout.columns ?? env("COLUMNS", 100);
+  const rows = (process.stdout.rows ?? env("LINES", 31)) - 1;
   scene.resize(cols, rows);
   for (let i = 0; i < 12 * 4; i++) scene.step(1 / 12);
   process.stdout.write(scene.frame(1 / 30) + "\n");
