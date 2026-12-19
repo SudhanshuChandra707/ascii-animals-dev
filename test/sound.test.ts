@@ -563,12 +563,15 @@ describe("Soundscape", () => {
     s.poke(); // too soon
     expect(ctx.nodes.length).toBe(after);
     tick(100);
+    // Ambience events may have fired during the tick: count from here.
+    const settled = ctx.nodes.length;
     s.poke(0); // zero strength makes nothing
-    expect(ctx.nodes.length).toBe(after);
+    expect(ctx.nodes.length).toBe(settled);
     s.setAnimals([]);
     tick(100);
+    const quiet = ctx.nodes.length;
     s.poke(); // a plain chime when no animals are set
-    expect(ctx.nodes.length).toBeGreaterThan(after);
+    expect(ctx.nodes.length).toBeGreaterThan(quiet);
     s.destroy();
   });
 
