@@ -22,7 +22,7 @@ import {
   type Tuning,
   type WeatherKind,
 } from "./src";
-import { mountChoices, mountComposer, mountGreeting } from "./ui";
+import { mountChoices, mountComposer, mountGreeting, themeAt } from "./ui";
 
 /**
  * Prefix for everything this app keeps in localStorage. It shares a domain with the older
@@ -89,9 +89,16 @@ interface Prefs {
   cursorStrength: number;
   weather: WeatherKind;
   autoQuality: boolean;
+  /** Cap the frame rate at 30: always, only on a low battery that isn't charging, or never. */
+  batterySaver: BatterySaver;
 }
 
-const PREF_DEFAULTS: Prefs = { cursor: "off", cursorStrength: 1, weather: "clear", autoQuality: false };
+type BatterySaver = "off" | "low" | "on";
+const SAVERS: BatterySaver[] = ["off", "low", "on"];
+/** The frame rate the battery saver caps it at. */
+const SAVER_FPS = 30;
+
+const PREF_DEFAULTS: Prefs = { cursor: "off", cursorStrength: 1, weather: "clear", autoQuality: false, batterySaver: "off" };
 const CURSOR_MODES: CursorMode[] = ["off", "follow", "avoid"];
 const WEATHERS: WeatherKind[] = ["clear", "rain", "snow"];
 
@@ -108,6 +115,7 @@ function loadPrefs(): Prefs {
     cursorStrength: num(raw.cursorStrength, 0, 2, PREF_DEFAULTS.cursorStrength),
     weather: WEATHERS.includes(raw.weather as WeatherKind) ? (raw.weather as WeatherKind) : PREF_DEFAULTS.weather,
     autoQuality: typeof raw.autoQuality === "boolean" ? raw.autoQuality : PREF_DEFAULTS.autoQuality,
+    batterySaver: SAVERS.includes(raw.batterySaver as BatterySaver) ? (raw.batterySaver as BatterySaver) : PREF_DEFAULTS.batterySaver,
   };
 }
 
@@ -128,12 +136,17 @@ const weather = WEATHERS.includes(weatherParam as WeatherKind) ? (weatherParam a
 
 // ── theme: follows the system until the switch is used; ?theme= previews one without saving ──
 
+/** A theme, or "clock": paper by day and ink at night. */
+type ThemeChoice = Theme | "clock";
+
 const systemLight = matchMedia("(prefers-color-scheme: light)");
 const asTheme = (v: string | null): Theme | null => (v === "light" || v === "dark" ? v : null);
+const asChoice = (v: string | null): ThemeChoice | null => (v === "clock" ? v : asTheme(v));
 const themeParam = asTheme(params.get("theme"));
-/** The theme picked with the switch; null follows the system. */
-let themeChoice: Theme | null = themeParam ?? asTheme(read("theme"));
-const currentTheme = (): Theme => themeChoice ?? (systemLight.matches ? "light" : "dark");
+/** The theme picked with the switch or in Tweaks; null follows the system. */
+let themeChoice: ThemeChoice | null = themeParam ?? asChoice(read("theme"));
+const currentTheme = (): Theme =>
+  themeChoice === "clock" ? themeAt() : themeChoice ?? (systemLight.matches ? "light" : "dark");
 
 /** theme-color for the browser's own chrome: the canvas's paper or ink. */
 const THEME_COLORS: Record<Theme, string> = { light: "#f6f3ec", dark: "#06070c" };
@@ -356,10 +369,15 @@ function sceneControls(): [string, Control[]][] {
     {
       kind: "select",
       label: "Theme",
-      hint: "Paper or ink. Auto follows your system's light or dark setting.",
-      options: [{ value: "auto", label: "Auto" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }],
+      hint: "Paper or ink. Auto follows your system's light or dark setting; Clock is paper by day and ink at night (7pm to 7am).",
+      options: [
+        { value: "auto", label: "Auto" },
+        { value: "clock", label: "Clock" },
+        { value: "light", label: "Light" },
+        { value: "dark", label: "Dark" },
+      ],
       get: () => themeChoice ?? "auto",
-      set: (v) => setTheme(asTheme(v)),
+      set: (v) => setTheme(asChoice(v)),
     },
     {
       kind: "actions",
@@ -383,6 +401,18 @@ function sceneControls(): [string, Control[]][] {
     },
   );
   const performance: Control[] = [
+    {
+      kind: "select",
+      label: "Battery saver",
+      hint: `Draw at most ${SAVER_FPS} frames a second: the animals move just as fast, a little less smoothly, for less power. Low battery turns it on only while the battery is low and not charging (where the browser says so).`,
+      options: [{ value: "off", label: "Off" }, { value: "low", label: "Low batt." }, { value: "on", label: "On" }],
+      get: () => prefs.batterySaver,
+      set: (v) => {
+        prefs.batterySaver = v as BatterySaver;
+        applySaver();
+        savePrefs();
+      },
+    },
     {
       kind: "toggle",
       label: "Auto quality",
@@ -488,7 +518,7 @@ function remount() {
 // applies whatever is saved when it mounts, so start from the defaults and mount it again.
 window.addEventListener("storage", (e) => {
   if (e.key === STORE + "theme") {
-    if (!themeParam) setTheme(asTheme(e.newValue), false);
+    if (!themeParam) setTheme(asChoice(e.newValue), false);
     return;
   }
   if (e.key !== storageKey(tweaking)) return;
@@ -535,7 +565,7 @@ mountChoices(
 const themeButton = document.querySelector<HTMLButtonElement>(".quick .theme")!;
 
 /** Pick a theme (null: follow the system); remembered unless it came from ?theme=. */
-function setTheme(choice: Theme | null, remember = true) {
+function setTheme(choice: ThemeChoice | null, remember = true) {
   themeChoice = choice;
   if (remember && !themeParam) write("theme", choice);
   applyTheme();
@@ -554,8 +584,41 @@ function applyTheme() {
 }
 
 systemLight.addEventListener("change", () => themeChoice === null && applyTheme());
+// The Clock theme turns at 7am and 7pm; checking each minute is plenty.
+setInterval(() => themeChoice === "clock" && applyTheme(), 60_000);
 themeButton.addEventListener("click", () => setTheme(currentTheme() === "light" ? "dark" : "light"));
 applyTheme();
+
+// ── battery saver: a frame cap, always or only on a low battery ──
+
+/** Low and not charging, as far as the browser tells (Chromium has navigator.getBattery). */
+let batteryLow = false;
+
+function applySaver() {
+  const on = prefs.batterySaver === "on" || (prefs.batterySaver === "low" && batteryLow);
+  engine.maxFps = on ? SAVER_FPS : 0;
+}
+
+interface BatteryManager extends EventTarget {
+  charging: boolean;
+  level: number;
+}
+const getBattery = (navigator as Navigator & { getBattery?: () => Promise<BatteryManager> }).getBattery;
+getBattery?.call(navigator).then(
+  (battery) => {
+    const check = () => {
+      batteryLow = !battery.charging && battery.level <= 0.2;
+      applySaver();
+    };
+    battery.addEventListener("chargingchange", check);
+    battery.addEventListener("levelchange", check);
+    check();
+  },
+  () => {
+    // No battery to ask about: Low battery never turns it on.
+  },
+);
+applySaver();
 
 mountComposer();
 mountGreeting();

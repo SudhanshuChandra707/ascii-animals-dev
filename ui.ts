@@ -2,6 +2,16 @@
  * Page chrome shared by every scene: the greeting, glass segmented choices and the chat composer.
  */
 
+/** Day starts and night falls at these hours (local time) for the Clock theme. */
+export const DAY_FROM = 7;
+export const NIGHT_FROM = 19;
+
+/** The Clock theme: paper by day, ink at night. */
+export function themeAt(date = new Date()): "light" | "dark" {
+  const h = date.getHours();
+  return h >= DAY_FROM && h < NIGHT_FROM ? "light" : "dark";
+}
+
 /** Where the greeting's name is remembered, next to the animals' saved tweaks. */
 export const NAME_KEY = "ascii-animals:name";
 const NAME_MAX = 40;
