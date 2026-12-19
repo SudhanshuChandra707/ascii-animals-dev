@@ -192,6 +192,15 @@ export const frogs: Animal<Frog> = {
   },
 
   // A tap scares nearby frogs into leaping away from it, whichever way that is.
+  /**
+   * The pointer bends where a sitting frog will leap next (within how far a leap may stray from
+   * the course); a frog in mid-leap keeps its arc, and none is ever slid along the ground.
+   */
+  nudge(f, ux, uy, weight, _flock, dt) {
+    if (f.leaping) return;
+    f.aim += clamp(angleDiff(f.aim, Math.atan2(uy, ux)), -1, 1) * weight * 3 * dt;
+  },
+
   startle(f, dx, dy, strength, flock) {
     if (f.leaping) return;
     leap(f, flock, Math.atan2(dy, dx), 1 + strength, false);
