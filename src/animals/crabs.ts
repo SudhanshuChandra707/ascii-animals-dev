@@ -144,8 +144,8 @@ export const crabs: Animal<Crab> = {
    */
   nudge(c, ux, uy, weight, _flock, dt) {
     if (!c.running) return;
-    c.vx += ux * weight * 420 * dt;
-    c.vy += uy * weight * 420 * dt;
+    c.vx += ux * weight * 1000 * dt;
+    c.vy += uy * weight * 1000 * dt;
   },
   startle(c, dx, dy, strength, flock) {
     const k = flock.tuning as typeof DEFAULTS;
