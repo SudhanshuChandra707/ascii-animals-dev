@@ -19,7 +19,8 @@
  * back, a forked see-through tail that flicks with quick beats. They flash
  * bright as they turn (the flank catches the light), with a white glint on
  * the sharpest turns. The far ones are drawn as a few glyphs: a body stroke
- * and a forked tail.
+ * and a forked tail. On paper (the light theme) the silver is a deeper
+ * steel-teal that flashes toward aqua rather than white, so it doesn't vanish.
  */
 import { SHARED_TUNING, type Animal, type Creature, type Flock } from "../flock";
 import { INK_DARK, INK_GLASS, INK_SHIMMER, ink, type RGB } from "../ink";
@@ -72,6 +73,27 @@ const TAIL: RGB = [150, 214, 210];
 const GLINT: RGB = [255, 255, 255];
 const WHITE: RGB = [240, 252, 250];
 const EYE: RGB = [18, 34, 42];
+
+/**
+ * On paper, silver can't be pale or it vanishes: the fish are drawn in deeper steel-teal, with a
+ * dark ink line down the back, and their flash brightens them toward a clear aqua rather than
+ * toward white. The far ones, a stroke and a fork of glyphs, are inked dark enough to read.
+ */
+const DARK = { deep: SIDE_DEEP, pale: SIDE_PALE, back: BACK, tail: TAIL, flash: WHITE, far: SIDE_PALE, farFlash: WHITE, farTail: TAIL, gain: 0.75, farFog: 1 };
+const PAPER = {
+  deep: [44, 116, 130] as RGB,
+  pale: [138, 190, 198] as RGB,
+  back: [26, 58, 72] as RGB,
+  tail: [56, 132, 142] as RGB,
+  flash: [150, 222, 226] as RGB,
+  far: [62, 112, 126] as RGB,
+  farFlash: [24, 150, 166] as RGB,
+  farTail: [70, 126, 138] as RGB,
+  /** How much the flank brightens as it flashes (less than on dark, so it stays coloured). */
+  gain: 0.45,
+  /** Far fish fade a little less into the paper than into the night. */
+  farFog: 0.8,
+};
 
 /** How long a click keeps pushing the school apart, s. */
 const ZONE_LIFE = 2.2;
@@ -144,7 +166,14 @@ function bend(f: Minnow, u: number, beat: number) {
   return 0.07 * beat * Math.pow(s, 1.5) * Math.sin(f.phase - s * 5) + clamp(f.turn * 0.025, -0.08, 0.08) * s * s;
 }
 
-const mix = (a: RGB, b: RGB, f: number): RGB => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+/** Blend a → b by f into a scratch colour, which is only good until the next call. */
+const mixed: RGB = [0, 0, 0];
+const mix = (a: RGB, b: RGB, f: number): RGB => {
+  mixed[0] = a[0] + (b[0] - a[0]) * f;
+  mixed[1] = a[1] + (b[1] - a[1]) * f;
+  mixed[2] = a[2] + (b[2] - a[2]) * f;
+  return mixed;
+};
 
 /** The fork glyph for a tail seen trailing behind a fish heading this way: open toward the back. */
 function tailGlyph(heading: number) {
@@ -177,7 +206,7 @@ export const minnows: Animal<Minnow> = {
   max: 240,
   scale: 0.44,
   speed: 72,
-  trail: { light: [70, 150, 150], dark: [90, 200, 196] },
+  trail: { light: [52, 128, 138], dark: [90, 200, 196] },
 
   create: (c) => ({ ...c, phase: rand(0, TAU), turn: 0, flash: 0, dartUntil: 0, dartX: 0, dartY: 0, splitX: 0, splitY: 0, splitAt: -99 }),
 
@@ -390,16 +419,17 @@ function drawMinnow(f: Minnow, pen: Pen, flock: Flock<Minnow>) {
   pose.span = S;
   pose.depth = f.depth;
   pose.id = f.id;
+  const pal = pen.theme === "light" ? PAPER : DARK;
 
   // Far and small: a body stroke and a forked tail, brightening toward white as they turn.
   if (S < pen.cw * 5) {
-    const color = mix(SIDE_PALE, WHITE, Math.min(1, glow));
-    const fog = Math.max(0, pen.fogFor(f.depth) - 0.25 * glow);
+    const color = mix(pal.far, pal.farFlash, Math.min(1, glow));
+    const fog = Math.max(0, pen.fogFor(f.depth) * pal.farFog - 0.25 * glow);
     pen.toWorld(pose, -0.26, bend(f, -0.26, beat), at);
     pen.toWorld(pose, 0.45, 0, bt);
     pen.line(at.x, at.y, bt.x, bt.y, color, f.depth, undefined, fog);
     pen.toWorld(pose, -0.5, bend(f, -0.5, beat), at);
-    pen.dot(at.x, at.y, tailGlyph(f.heading), TAIL, f.depth, Math.min(0.95, fog + 0.15));
+    pen.dot(at.x, at.y, tailGlyph(f.heading), pal.farTail, f.depth, Math.min(0.95, fog + 0.15));
     return;
   }
 
@@ -417,24 +447,24 @@ function drawMinnow(f: Minnow, pen: Pen, flock: Flock<Minnow>) {
       const w = 0.024 + q * 0.12;
       if (av > w) return false;
       if (q > 0.45 && av < (q - 0.45) * 0.16) return false;
-      return ink(out, ...TAIL, INK_GLASS, q > 0.5 ? "<>" : "=");
+      return ink(out, ...pal.tail, INK_GLASS, q > 0.5 ? "<>" : "=");
     }
     const w = Math.max(halfWidth(u), minW * (u > 0.44 ? 0.6 : 1));
     if (av > w) return false;
     // A darker line down the back, on fish wide enough to show it beside the silver.
-    if (backLine && av < w * 0.3 && u < 0.4 && u > -0.26) return ink(out, ...BACK, INK_DARK, ":=");
-    const c = mix(SIDE_DEEP, SIDE_PALE, clamp(av / w, 0, 1) * 0.8 + 0.2 * clamp(u + 0.3, 0, 1));
+    if (backLine && av < w * 0.3 && u < 0.4 && u > -0.26) return ink(out, ...pal.back, INK_DARK, ":=");
+    const c = mix(pal.deep, pal.pale, clamp(av / w, 0, 1) * 0.8 + 0.2 * clamp(u + 0.3, 0, 1));
     return ink(out, c[0], c[1], c[2], INK_SHIMMER);
-  }, { light: 0.85 + 0.75 * glow, tilt: f.phase * 0.35 + f.turn * 0.8 });
+  }, { light: 0.85 + pal.gain * glow, tilt: f.phase * 0.35 + f.turn * 0.8 });
 
   // A big dark eye on the head: one cell, so it reads the same however the fish turns.
   pen.toWorld(pose, 0.36, 0, at);
-  pen.spot(at.x, at.y, "●", EYE, mix(SIDE_PALE, WHITE, Math.min(1, glow)), f.depth);
+  pen.spot(at.x, at.y, "●", EYE, mix(pal.pale, pal.flash, Math.min(1, glow)), f.depth);
 
   // The sharpest turns throw off a white glint.
   if (glow > 0.45 && hash3(f.id, Math.floor(pen.t * 12), 5) < glow * 0.5) {
     pen.toWorld(pose, 0.1, 0, at);
-    pen.spot(at.x, at.y, "*", GLINT, SIDE_PALE, f.depth);
+    pen.spot(at.x, at.y, "*", GLINT, pal.pale, f.depth);
   }
 
   // Tiny eddies off the tail.

@@ -13,6 +13,10 @@
  * last, so it never flickers out as the crane turns; bigger cranes get a
  * glossy black eye either side of it.
  *
+ * On paper (the light theme) the white is the paper's own: bright white with
+ * cool blue-grey shading along the outline of big cranes, true ink-black
+ * secondaries, neck and head.
+ *
  * The flap, by default: the wings open and close evenly, foreshortening toward
  * the body as they rise. With Folding flap on, after how cranes actually fly:
  * a slow, powerful downstroke and a quicker upstroke, with the hand folding at
@@ -24,7 +28,8 @@
  */
 import { SHARED_TUNING, type Animal, type Creature } from "../flock";
 import { INK_DARK, INK_SCALE, ink, type RGB } from "../ink";
-import { frac, hash3, lerp, rand, TAU } from "../math";
+import { clamp, frac, hash3, lerp, rand, TAU } from "../math";
+import type { Pen, Pose } from "../renderer";
 import { inEllipse } from "./shapes";
 
 export interface Crane extends Creature {
@@ -70,10 +75,21 @@ const GLINT: RGB = [255, 252, 246];
 const BILL: RGB = [196, 196, 150];
 const LEGS: RGB = [60, 60, 66];
 
+/**
+ * On paper a white crane is the paper itself, drawn in ink: a bright white body and wings with a
+ * cool grey-blue outline, true ink-black secondaries, neck and head, and a darker horn bill.
+ */
+const PAPER_WHITE: RGB = [250, 252, 255];
+const PAPER_RIM: RGB = [170, 178, 204];
+const PAPER_BLACK: RGB = [36, 36, 48];
+const PAPER_NECK_BASE: RGB = [196, 202, 218];
+const PAPER_BILL: RGB = [150, 140, 84];
+const PAPER_LEGS: RGB = [74, 70, 70];
+
 const at = { x: 0, y: 0 };
 
 /** Where a point falls on a flat wing: s from root to tip, q from trailing to leading edge. */
-const wing = { s: 0, q: 0 };
+const wing = { s: 0, q: 0, le: 0, te: 0 };
 function onWing(u: number, vw: number) {
   if (vw < ROOT || vw > TIP) return false;
   const s = (vw - ROOT) / (TIP - ROOT);
@@ -89,6 +105,8 @@ function onWing(u: number, vw: number) {
   if (s > 0.78 && q < 0.92 && frac(q * 6) < 0.24) return false;
   wing.s = s;
   wing.q = q;
+  wing.le = le;
+  wing.te = te;
   return true;
 }
 
@@ -187,7 +205,7 @@ export const cranes: Animal<Crane> = {
   area: 55000,
   scale: 1.45,
   speed: 85,
-  trail: { light: [150, 152, 170], dark: [200, 204, 226] },
+  trail: { light: [124, 132, 160], dark: [200, 204, 226] },
 
   create: (c) => ({ ...c, phase: rand(0, TAU), pace: 0.8 + 0.4 * hash3(c.id, 5, 9), glide: 0, glideUntil: 0 }),
 
@@ -221,10 +239,13 @@ export const cranes: Animal<Crane> = {
     const headR = Math.max(0.032, (pen.cw * 0.6) / S);
 
     // Long legs trailing, bill ahead.
-    for (const side of [-1, 1]) pen.lineBody(pose, -0.2, 0.014 * side, -0.62, 0.022 * side, LEGS);
-    pen.lineBody(pose, 0.47, 0, 0.6, 0, BILL);
+    const paper = pen.theme === "light";
+    const legs = paper ? PAPER_LEGS : LEGS;
+    for (const side of [-1, 1]) pen.lineBody(pose, -0.2, 0.014 * side, -0.62, 0.022 * side, legs);
+    pen.lineBody(pose, 0.47, 0, 0.6, 0, paper ? PAPER_BILL : BILL);
 
-    pen.shape(pose, 0.66, (u, v) => {
+    if (paper) drawOnPaper(pose, neckW, headR, pen);
+    else pen.shape(pose, 0.66, (u, v) => {
       const av = Math.abs(v);
       // Head, then the long neck: white at the base, black toward the head.
       if (Math.hypot(u - 0.44, av) < headR) return ink(out, ...BLACK, INK_DARK);
@@ -256,3 +277,36 @@ export const cranes: Animal<Crane> = {
     }
   },
 };
+
+/**
+ * The light theme's crane: the same silhouette, but the white is bright paper-white with a grey-blue
+ * ink outline round the body, tail and wings (the outline is what shows it on paper), and the blacks
+ * are true ink.
+ */
+function drawOnPaper(pose: Pose, neckW: number, headR: number, pen: Pen) {
+  const out = pen.ink;
+  const S = pose.span;
+  // About half a cell of outline, in body units (and in the wing's own unfolded units across the span).
+  // Small cranes have no room for an outline: they go without, and their white reads by its cool tint.
+  const rim = S > pen.cw * 16 ? clamp((pen.cw * 1.3) / S, 0.012, 0.04) : 0;
+  const rimV = rim / Math.max(0.3, stroke.hand);
+  pen.shape(pose, 0.66, (u, v) => {
+    const av = Math.abs(v);
+    if (Math.hypot(u - 0.44, av) < headR) return ink(out, ...PAPER_BLACK, INK_DARK);
+    if (u > 0.12 && u < 0.43 && av < neckW) return u > 0.28 ? ink(out, ...PAPER_BLACK, INK_DARK) : ink(out, ...PAPER_NECK_BASE);
+    const tailW = 0.045 + 0.4 * Math.max(0, -0.12 - u) ** 1.2;
+    if (inEllipse(u, av, -0.19, 0, 0.08, tailW)) {
+      return inEllipse(u, av, -0.19, 0, 0.08 - rim, tailW - rim) ? ink(out, ...PAPER_WHITE) : ink(out, ...PAPER_RIM);
+    }
+    if (inEllipse(u, av, 0, 0, 0.16, 0.055)) {
+      return inEllipse(u, av, 0, 0, 0.16 - rim, 0.055 - rim) ? ink(out, ...PAPER_WHITE) : ink(out, ...PAPER_RIM);
+    }
+    if (av <= ROOT) return false;
+    const { u: fu, v: fv } = unfold(u, av);
+    if (!onWing(fu, fv)) return false;
+    if (wing.q < 0.42 && wing.s < 0.7) return ink(out, ...PAPER_BLACK, INK_DARK);
+    // The outline: the leading edge, the tip, and the trailing edge of the primaries.
+    if (wing.le - fu < rim || fv > TIP - rimV || (wing.s >= 0.7 && fu - wing.te < rim)) return ink(out, ...PAPER_RIM);
+    return ink(out, ...PAPER_WHITE);
+  });
+}

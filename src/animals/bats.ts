@@ -21,7 +21,8 @@
  * coral so the dark wings read on black. Wings foreshorten across the body
  * as they beat (and the banked-down wing more), and fold at the wrist on the
  * upstroke. A furry body with a tail membrane between the legs, a round head
- * and two small coral ears.
+ * and two small coral ears. On paper (the light theme) they're ink-dark
+ * silhouettes with the coral edges painted in a deep rose instead of lit.
  */
 import { SHARED_TUNING, type Animal, type Creature } from "../flock";
 import { INK_BODY, INK_DARK, INK_LIT, INK_SCALE, ink, type RGB } from "../ink";
@@ -81,6 +82,21 @@ const MEMBRANE: RGB = [74, 30, 48];
 const BONE: RGB = [150, 92, 104];
 const FUR: RGB = [118, 70, 66];
 const HEAD: RGB = [100, 58, 56];
+
+/**
+ * On paper a bat is a dark silhouette, the way night animals are drawn in ink: plum-black
+ * membrane, a dark brown body, and the coral edges painted as a deep rose wash (paper can't glow,
+ * so they're plain pigment instead of lit), with mauve bones between.
+ */
+const DARK = { coral: CORAL, rim: INK_LIT, membrane: MEMBRANE, bone: BONE, fur: FUR, head: HEAD };
+const PAPER = {
+  coral: [208, 74, 96] as RGB,
+  rim: INK_SCALE,
+  membrane: [50, 26, 40] as RGB,
+  bone: [170, 118, 132] as RGB,
+  fur: [88, 54, 48] as RGB,
+  head: [66, 40, 38] as RGB,
+};
 const FLAP_HZ = 4.6;
 
 // Right wing joints (v > 0), spread and folded: shoulder, wrist, the three finger tips, the foot.
@@ -170,7 +186,7 @@ export const bats: Animal<Bat> = {
   area: 72000,
   scale: 1.3,
   speed: 105,
-  trail: { light: [214, 90, 110], dark: [255, 120, 140] },
+  trail: { light: [196, 80, 102], dark: [255, 120, 140] },
 
   create: (c) => ({
     ...c, phase: rand(0, TAU), open: 1, fold: 0, jink: 0, jinkAt: 0, swoop: 1, swoopDur: 0.6, swoopSide: 1,
@@ -270,6 +286,7 @@ export const bats: Animal<Bat> = {
   draw(b, pen) {
     const S = b.span * b.dip;
     const out = pen.ink;
+    const pal = pen.theme === "light" ? PAPER : DARK;
     pose.x = b.x;
     pose.y = b.y;
     pose.heading = b.heading;
@@ -318,38 +335,38 @@ export const bats: Animal<Bat> = {
       const av = Math.abs(v);
       const s = v < 0 ? 0 : 1;
       // Head and ears.
-      if (inEllipse(u, v, 0.105, 0, 0.038, Math.max(0.034, minBody))) return ink(out, ...HEAD, INK_BODY);
+      if (inEllipse(u, v, 0.105, 0, 0.038, Math.max(0.034, minBody))) return ink(out, ...pal.head, INK_BODY);
       if (u > 0.12 && u < 0.175 && Math.abs(av - 0.026) < 0.016 * (1 - (u - 0.12) / 0.055) + 0.004) {
-        return ink(out, ...CORAL, INK_LIT, "^");
+        return ink(out, ...pal.coral, pal.rim, "^");
       }
       // Furry body.
-      if (inEllipse(u, v, -0.02, 0, 0.095, Math.max(0.042, minBody))) return ink(out, ...FUR, INK_BODY);
+      if (inEllipse(u, v, -0.02, 0, 0.095, Math.max(0.042, minBody))) return ink(out, ...pal.fur, INK_BODY);
       // Tail membrane between the legs, its trailing edge curving in to the tail tip.
       if (u < -0.08 && u > -0.25) {
         const w = u > -0.15 ? 0.06 : 0.06 * Math.pow((u + 0.25) / 0.1, 1.4);
         if (av <= w) {
-          if (bones && toSegment(u, av, -0.09, 0.03, FOOT[0], FOOT[1]) < boneW) return ink(out, ...BONE, INK_SCALE, boneGlyphs[s][4]);
-          if (w - av < rimW || u < -0.25 + rimW) return ink(out, ...CORAL, INK_LIT);
-          return ink(out, ...MEMBRANE, INK_DARK, ".:");
+          if (bones && toSegment(u, av, -0.09, 0.03, FOOT[0], FOOT[1]) < boneW) return ink(out, ...pal.bone, INK_SCALE, boneGlyphs[s][4]);
+          if (w - av < rimW || u < -0.25 + rimW) return ink(out, ...pal.coral, pal.rim);
+          return ink(out, ...pal.membrane, INK_DARK, ".:");
         }
       }
       // Wings: unfold the foreshortening, then test the fan.
       const vw = av / (s ? openR : openL);
       // Leading edge: the forearm and the wingtip finger, lit coral (straddling the edge, so full width).
       if (toSegment(u, vw, SHOULDER[0], SHOULDER[1], wrist[0], wrist[1]) < rimW * 0.8) {
-        return ink(out, ...CORAL, INK_LIT, bones ? boneGlyphs[s][0] : null);
+        return ink(out, ...pal.coral, pal.rim, bones ? boneGlyphs[s][0] : null);
       }
       if (toSegment(u, vw, wrist[0], wrist[1], tips[0][0], tips[0][1]) < rimW * 0.7) {
-        return ink(out, ...CORAL, INK_LIT, bones ? boneGlyphs[s][1] : null);
+        return ink(out, ...pal.coral, pal.rim, bones ? boneGlyphs[s][1] : null);
       }
       const edge = inMembrane(u, vw);
       if (edge < 0) return false;
-      if (edge < rimW) return ink(out, ...CORAL, INK_LIT);
+      if (edge < rimW) return ink(out, ...pal.coral, pal.rim);
       if (bones) {
-        if (toSegment(u, vw, wrist[0], wrist[1], tips[1][0], tips[1][1]) < boneW) return ink(out, ...BONE, INK_SCALE, boneGlyphs[s][2]);
-        if (toSegment(u, vw, wrist[0], wrist[1], tips[2][0], tips[2][1]) < boneW) return ink(out, ...BONE, INK_SCALE, boneGlyphs[s][3]);
+        if (toSegment(u, vw, wrist[0], wrist[1], tips[1][0], tips[1][1]) < boneW) return ink(out, ...pal.bone, INK_SCALE, boneGlyphs[s][2]);
+        if (toSegment(u, vw, wrist[0], wrist[1], tips[2][0], tips[2][1]) < boneW) return ink(out, ...pal.bone, INK_SCALE, boneGlyphs[s][3]);
       }
-      return ink(out, ...MEMBRANE, INK_DARK, ".:");
+      return ink(out, ...pal.membrane, INK_DARK, ".:");
     }, { light: 0.8 + 0.2 * b.open });
 
     // A faint wake off the wingtips on each downstroke.
