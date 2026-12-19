@@ -100,7 +100,8 @@ Everything new is off by default: without these calls the engine looks and behav
 With `prefers-reduced-motion` it draws stills (a click jumps ahead to show the reaction), and the
 pointer and weather don't animate.
 
-A React component is in `ascii-animals/react` (`<AsciiAnimals animal="koi" theme="dark" />`).
+A React component is in `ascii-animals/react`: `<AsciiAnimals animal="koi" theme="dark" />`, or
+`<AsciiAnimals animals={SCENES.pond.animals} weather="rain" cursor="follow" autoQuality onStats={…} />`.
 
 ## How it's put together
 
