@@ -168,7 +168,7 @@ export class Pen {
   t = 0;
   theme: Theme = "light";
 
-  constructor(private r: AsciiRenderer) {}
+  constructor(private r: CellRenderer) {}
 
   get cw() {
     return this.r.cw;
@@ -249,63 +249,55 @@ export class Pen {
   }
 }
 
-export class AsciiRenderer {
+/**
+ * The cells and everything drawn into them, with no DOM: the layers (one per animal, plus
+ * overlays) with their knobs, hue and trail fields, the Pen's shapes, lines and dots, and a
+ * frame's worth of work in draw(). AsciiRenderer paints it on a canvas; the terminal version
+ * prints it.
+ */
+export class CellRenderer {
   cw = 12;
   ch = 18;
   cols = 0;
   rows = 0;
   palette = PALETTES.light;
   readonly pen = new Pen(this);
-
-  private ctx: CanvasRenderingContext2D;
-  private bg: HTMLCanvasElement;
-  private dpr = 1;
-  private width = 0;
-  private height = 0;
-  private fontFamily = "ui-monospace, Menlo, monospace";
-  private theme: Theme = "light";
-  /**
-   * Caps tuning.detail (auto quality lowers it to keep the frame rate up). Call resize() after
-   * changing it.
-   */
-  maxDetail = Infinity;
+  protected theme: Theme = "light";
 
   /** One per animal, in the order of the flocks render() is given. */
-  private layers: Layer[];
-  private overlays: { overlay: Overlay; layer: Layer }[] = [];
+  protected layers: Layer[];
+
+  protected overlays: { overlay: Overlay; layer: Layer }[] = [];
+
   /** The layer being drawn; tuning, hue and hueOn are copied from it. */
   private layer: Layer;
+
   private hue = hueMatrix(0);
   private hueOn = false;
+
   /** Scratch for render() and drawInterleaved(). */
   private one: Flock<any>[] = [];
+
   private mergeAt: number[] = [];
   private mergeDepth: number[] = [];
+  protected cellFlag = new Uint8Array(0);
 
-  private cellFlag = new Uint8Array(0);
   /** Block colour, packed 0xRRGGBB. */
-  private cellFill = new Uint32Array(0);
+  protected cellFill = new Uint32Array(0);
+
   /** Glyph colour, packed 0xRRGGBB. */
-  private cellColor = new Uint32Array(0);
-  private cellGlyph = new Uint16Array(0);
-  private styles = new Map<number, string>();
-  /** Scratch for drawTrail: grain cells in field order with their alpha levels, then sorted by level. */
-  private trailLevel = new Uint8Array(0);
-  private trailOrder = new Int32Array(0);
-  private trailSorted = new Int32Array(0);
+  protected cellColor = new Uint32Array(0);
+
+  protected cellGlyph = new Uint16Array(0);
 
   /** tuning: the knobs being drawn with (the first animal's between frames). */
-  constructor(private canvas: HTMLCanvasElement, public tuning: Tuning) {
-    const ctx = canvas.getContext("2d", { alpha: false });
-    if (!ctx) throw new Error("2D canvas unavailable");
-    this.ctx = ctx;
-    this.bg = document.createElement("canvas");
+  constructor(public tuning: Tuning) {
     this.layer = this.newLayer(null, tuning);
     this.layers = [this.layer];
     this.setTheme("light");
   }
 
-  private newLayer(trail: Layer["trail"], tuning: Tuning): Layer {
+  protected newLayer(trail: Layer["trail"], tuning: Tuning): Layer {
     const n = this.cols * this.rows;
     return {
       trail,
@@ -319,15 +311,11 @@ export class AsciiRenderer {
   }
 
   /** Draw with this layer's knobs, hue and trail field. */
-  private use(layer: Layer) {
+  protected use(layer: Layer) {
     this.layer = layer;
     this.tuning = layer.tuning;
     this.hue = layer.hue;
     this.hueOn = layer.hueOn;
-  }
-
-  setFontFamily(family: string) {
-    if (family) this.fontFamily = family;
   }
 
   setTheme(theme: Theme) {
@@ -366,12 +354,12 @@ export class AsciiRenderer {
     };
   }
 
-  /** Rebuild cached colours and the background after a theme, animal, hue or grid change. */
+  /** Rebuild cached colours (and the background) after a theme, animal, hue or grid change. */
   restyle() {
     for (const { layer } of this.overlays) this.restyleLayer(layer);
     for (const layer of this.layers) this.restyleLayer(layer);
     this.use(this.layers[0]);
-    this.paintBackground();
+    this.repaint();
   }
 
   private restyleLayer(layer: Layer) {
@@ -391,7 +379,7 @@ export class AsciiRenderer {
   private readonly turned: RGB = [0, 0, 0];
 
   /** this.turn() into a reused array (read it before the next call). */
-  private turnInto(c: RGB): RGB {
+  protected turnInto(c: RGB): RGB {
     const out = this.turned;
     if (!this.hueOn) {
       out[0] = c[0];
@@ -407,36 +395,30 @@ export class AsciiRenderer {
   }
 
   /** Apply the Hue shift knob to a colour. */
-  private turn(r: number, g: number, b: number): RGB {
+  protected turn(r: number, g: number, b: number): RGB {
     if (!this.hueOn) return [r, g, b];
     const m = this.hue;
     return [m[0] * r + m[1] * g + m[2] * b, m[3] * r + m[4] * g + m[5] * b, m[6] * r + m[7] * g + m[8] * b];
   }
 
   /** Blend a colour toward the background by f (0 → colour, 1 → background), packed 0xRRGGBB. */
-  private fade(r: number, g: number, b: number, f: number) {
+  protected fade(r: number, g: number, b: number, f: number) {
     const [br, bg, bb] = this.palette.background;
     return pack(r + (br - r) * f, g + (bg - g) * f, b + (bb - b) * f);
   }
 
-  resize(width: number, height: number, dpr: number) {
-    const prevCols = this.cols;
-    const prevRows = this.rows;
-    this.width = width;
-    this.height = height;
-    this.dpr = dpr;
-    this.cw = clamp(Math.round(width / 124 / this.detail), 5, 24);
-    this.ch = Math.round(this.cw * 1.45);
-    this.cols = Math.ceil(width / this.cw);
-    this.rows = Math.ceil(height / this.ch);
-
-    this.canvas.width = Math.round(width * dpr);
-    this.canvas.height = Math.round(height * dpr);
-    this.bg.width = this.canvas.width;
-    this.bg.height = this.canvas.height;
-
-    const n = this.cols * this.rows;
-    if (this.cols !== prevCols || this.rows !== prevRows) {
+  /**
+   * Size the cell grid: cols × rows cells of cw × ch px. Trails and cells are cleared when the
+   * grid's shape changes. Returns whether it did.
+   */
+  resizeCells(cols: number, rows: number, cw: number, ch: number) {
+    const changed = cols !== this.cols || rows !== this.rows;
+    this.cw = cw;
+    this.ch = ch;
+    this.cols = cols;
+    this.rows = rows;
+    if (changed) {
+      const n = cols * rows;
       for (const layer of this.allLayers()) {
         layer.energy = new Float32Array(n);
         layer.energyTmp = new Float32Array(n);
@@ -445,41 +427,26 @@ export class AsciiRenderer {
       this.cellFill = new Uint32Array(n);
       this.cellColor = new Uint32Array(n);
       this.cellGlyph = new Uint16Array(n);
-      this.trailLevel = new Uint8Array(n);
-      this.trailOrder = new Int32Array(n);
-      this.trailSorted = new Int32Array(n);
     }
-    this.paintBackground();
+    return changed;
   }
 
-  /** The detail in effect: the first animal's knob, capped by maxDetail. */
-  get detail() {
-    return Math.min(this.layers[0].tuning.detail, this.maxDetail);
-  }
-
-  private *allLayers() {
+  protected *allLayers() {
     for (const { layer } of this.overlays) yield layer;
     yield* this.layers;
   }
 
-  private paintBackground() {
-    const g = this.bg.getContext("2d");
-    if (!g) return;
-    const { width: W, height: H, dpr, cw, ch } = this;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = rgb(...this.palette.background);
-    g.fillRect(0, 0, W, H);
-    const [gr, gg, gb, ga] = this.palette.grid;
-    paintGrid(g, W, H, cw, ch, dpr, `rgba(${gr},${gg},${gb},${(ga * this.layers[0].tuning.grid).toFixed(3)})`);
-  }
+  /** Called after colours change; a renderer that keeps a painted background redraws it here. */
+  protected repaint() {}
 
   /**
-   * Draw a frame: one flock, or several sharing the screen (in the order setAnimals() was given
-   * their animals). dt is the time since the last frame, s.
+   * Work out a frame into the cells: one flock, or several sharing the screen (in the order
+   * setAnimals() was given their animals): their events, the trails spreading and fading by dt
+   * (s), overlays, then the animals. Returns how many flocks were drawn (0: nothing to draw).
    */
-  render(flocks: Flock<any> | readonly Flock<any>[], dt: number) {
-    const { ctx, dpr, cols, ch, layers } = this;
-    if (cols === 0) return;
+  draw(flocks: Flock<any> | readonly Flock<any>[], dt: number) {
+    const { cols, layers } = this;
+    if (cols === 0) return 0;
     let list: readonly Flock<any>[];
     if (Array.isArray(flocks)) list = flocks;
     else {
@@ -487,9 +454,8 @@ export class AsciiRenderer {
       list = this.one;
     }
     const n = Math.min(list.length, layers.length);
-    if (n === 0) return;
-    const time = list[0].time;
-    this.pen.t = time;
+    if (n === 0) return 0;
+    this.pen.t = list[0].time;
 
     for (let k = 0; k < n; k++) {
       const flock = list[k];
@@ -514,18 +480,7 @@ export class AsciiRenderer {
       this.drawInterleaved(list, n);
     }
     this.use(layers[0]);
-
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(this.bg, 0, 0);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    for (const { layer } of this.overlays) this.drawTrail(layer, time);
-    for (let k = 0; k < n; k++) this.drawTrail(layers[k], time);
-
-    ctx.font = `600 ${Math.round(ch * 0.74)}px ${this.fontFamily}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    this.drawCells();
+    return n;
   }
 
   /**
@@ -648,49 +603,6 @@ export class AsciiRenderer {
     }
     layer.energy = tmp;
     layer.energyTmp = energy;
-  }
-
-  /**
-   * One pass over the field works out each grain's alpha level; then the grains are drawn a level
-   * at a time (sorted by level, in cell order within each), so each level's colour is set once.
-   */
-  private drawTrail(layer: Layer, t: number) {
-    const { ctx, cols, cw, ch, cellFlag, trailLevel: levels, trailOrder: order } = this;
-    const energy = layer.energy;
-    const small = Math.max(2, Math.round(cw * 0.19));
-    const counts = [0, 0, 0, 0, 0, 0];
-    let grains = 0;
-    for (let i = 0; i < energy.length; i++) {
-      const e = energy[i];
-      if (e < 0.12 || cellFlag[i] === CELL_SOLID) continue;
-      // Each grain twinkles on its own clock.
-      const twinkle = 0.75 + 0.25 * Math.sin(t * 5 + hash3(i % cols, (i / cols) | 0, 3) * 40);
-      const level = clamp(Math.floor(e * twinkle * 4 * ALPHA_LEVELS) - 1, 0, ALPHA_LEVELS - 1);
-      levels[grains] = level;
-      order[grains++] = i;
-      counts[level]++;
-    }
-    if (grains === 0) return;
-
-    // Counting sort: where each level's run starts, then drop every grain into its run.
-    const start = [0, 0, 0, 0, 0, 0];
-    for (let l = 1; l < ALPHA_LEVELS; l++) start[l] = start[l - 1] + counts[l - 1];
-    const sorted = this.trailSorted;
-    for (let k = 0; k < grains; k++) sorted[start[levels[k]]++] = order[k];
-
-    let k = 0;
-    for (let level = 0; level < ALPHA_LEVELS; level++) {
-      const end = k + counts[level];
-      if (end === k) continue;
-      ctx.fillStyle = layer.trailStyles[level];
-      for (; k < end; k++) {
-        const i = sorted[k];
-        const col = i % cols;
-        const row = (i / cols) | 0;
-        const size = energy[i] > 0.6 ? small + 1 : small;
-        ctx.fillRect(Math.round(col * cw + cw * 0.5 - size / 2), Math.round(row * ch + ch * 0.6 - size / 2), size, size);
-      }
-    }
   }
 
   // ── drawing into cells ──────────────────────────────────────────────
@@ -901,6 +813,163 @@ export class AsciiRenderer {
     this.cellFlag[i] = CELL_SOLID;
     this.cellGlyph[i] = glyph.charCodeAt(0);
   }
+}
+
+/** Paints the cells on a canvas: the background grid, the trails as grains, then blocks and glyphs. */
+export class AsciiRenderer extends CellRenderer {
+  private ctx: CanvasRenderingContext2D;
+  private bg: HTMLCanvasElement;
+  private dpr = 1;
+  private width = 0;
+  private height = 0;
+  private fontFamily = "ui-monospace, Menlo, monospace";
+
+  /**
+   * Caps tuning.detail (auto quality lowers it to keep the frame rate up). Call resize() after
+   * changing it.
+   */
+  maxDetail = Infinity;
+
+  private styles = new Map<number, string>();
+
+  /** Scratch for drawTrail: grain cells in field order with their alpha levels, then sorted by level. */
+  private trailLevel = new Uint8Array(0);
+
+  private trailOrder = new Int32Array(0);
+  private trailSorted = new Int32Array(0);
+
+  constructor(private canvas: HTMLCanvasElement, tuning: Tuning) {
+    super(tuning);
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) throw new Error("2D canvas unavailable");
+    this.ctx = ctx;
+    this.bg = document.createElement("canvas");
+    this.setTheme("light");
+  }
+
+  setFontFamily(family: string) {
+    if (family) this.fontFamily = family;
+  }
+
+  resize(width: number, height: number, dpr: number) {
+    const prevCols = this.cols;
+    const prevRows = this.rows;
+    this.width = width;
+    this.height = height;
+    this.dpr = dpr;
+    this.cw = clamp(Math.round(width / 124 / this.detail), 5, 24);
+    this.ch = Math.round(this.cw * 1.45);
+    this.cols = Math.ceil(width / this.cw);
+    this.rows = Math.ceil(height / this.ch);
+
+    this.canvas.width = Math.round(width * dpr);
+    this.canvas.height = Math.round(height * dpr);
+    this.bg.width = this.canvas.width;
+    this.bg.height = this.canvas.height;
+
+    const n = this.cols * this.rows;
+    if (this.cols !== prevCols || this.rows !== prevRows) {
+      for (const layer of this.allLayers()) {
+        layer.energy = new Float32Array(n);
+        layer.energyTmp = new Float32Array(n);
+      }
+      this.cellFlag = new Uint8Array(n);
+      this.cellFill = new Uint32Array(n);
+      this.cellColor = new Uint32Array(n);
+      this.cellGlyph = new Uint16Array(n);
+      this.trailLevel = new Uint8Array(n);
+      this.trailOrder = new Int32Array(n);
+      this.trailSorted = new Int32Array(n);
+    }
+    this.paintBackground();
+  }
+
+  /** The detail in effect: the first animal's knob, capped by maxDetail. */
+  get detail() {
+    return Math.min(this.layers[0].tuning.detail, this.maxDetail);
+  }
+
+  protected repaint() {
+    // (Before the constructor has made the background canvas, there's nothing to paint.)
+    if (this.bg) this.paintBackground();
+  }
+
+  private paintBackground() {
+    const g = this.bg.getContext("2d");
+    if (!g) return;
+    const { width: W, height: H, dpr, cw, ch } = this;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = rgb(...this.palette.background);
+    g.fillRect(0, 0, W, H);
+    const [gr, gg, gb, ga] = this.palette.grid;
+    paintGrid(g, W, H, cw, ch, dpr, `rgba(${gr},${gg},${gb},${(ga * this.layers[0].tuning.grid).toFixed(3)})`);
+  }
+
+  /**
+   * Draw a frame: one flock, or several sharing the screen (in the order setAnimals() was given
+   * their animals). dt is the time since the last frame, s.
+   */
+  render(flocks: Flock<any> | readonly Flock<any>[], dt: number) {
+    const n = this.draw(flocks, dt);
+    if (n === 0) return;
+    const { ctx, dpr, ch, layers } = this;
+    const time = this.pen.t;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this.bg, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    for (const { layer } of this.overlays) this.drawTrail(layer, time);
+    for (let k = 0; k < n; k++) this.drawTrail(layers[k], time);
+
+    ctx.font = `600 ${Math.round(ch * 0.74)}px ${this.fontFamily}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    this.drawCells();
+  }
+
+  /**
+   * One pass over the field works out each grain's alpha level; then the grains are drawn a level
+   * at a time (sorted by level, in cell order within each), so each level's colour is set once.
+   */
+  private drawTrail(layer: Layer, t: number) {
+    const { ctx, cols, cw, ch, cellFlag, trailLevel: levels, trailOrder: order } = this;
+    const energy = layer.energy;
+    const small = Math.max(2, Math.round(cw * 0.19));
+    const counts = [0, 0, 0, 0, 0, 0];
+    let grains = 0;
+    for (let i = 0; i < energy.length; i++) {
+      const e = energy[i];
+      if (e < 0.12 || cellFlag[i] === CELL_SOLID) continue;
+      // Each grain twinkles on its own clock.
+      const twinkle = 0.75 + 0.25 * Math.sin(t * 5 + hash3(i % cols, (i / cols) | 0, 3) * 40);
+      const level = clamp(Math.floor(e * twinkle * 4 * ALPHA_LEVELS) - 1, 0, ALPHA_LEVELS - 1);
+      levels[grains] = level;
+      order[grains++] = i;
+      counts[level]++;
+    }
+    if (grains === 0) return;
+
+    // Counting sort: where each level's run starts, then drop every grain into its run.
+    const start = [0, 0, 0, 0, 0, 0];
+    for (let l = 1; l < ALPHA_LEVELS; l++) start[l] = start[l - 1] + counts[l - 1];
+    const sorted = this.trailSorted;
+    for (let k = 0; k < grains; k++) sorted[start[levels[k]]++] = order[k];
+
+    let k = 0;
+    for (let level = 0; level < ALPHA_LEVELS; level++) {
+      const end = k + counts[level];
+      if (end === k) continue;
+      ctx.fillStyle = layer.trailStyles[level];
+      for (; k < end; k++) {
+        const i = sorted[k];
+        const col = i % cols;
+        const row = (i / cols) | 0;
+        const size = energy[i] > 0.6 ? small + 1 : small;
+        ctx.fillRect(Math.round(col * cw + cw * 0.5 - size / 2), Math.round(row * ch + ch * 0.6 - size / 2), size, size);
+      }
+    }
+  }
 
   /** The CSS colour for a packed 0xRRGGBB, built once and reused across frames. */
   private style(packed: number) {
@@ -943,4 +1012,3 @@ export class AsciiRenderer {
     }
   }
 }
-
