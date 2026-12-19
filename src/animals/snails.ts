@@ -16,6 +16,10 @@
  * The shell is a logarithmic spiral seen from its apex: whorls that widen as
  * they wind out to the aperture (where the outline steps in), each one
  * rounded and banded caramel, brown and cream with dark sutures between.
+ *
+ * On paper (light theme) the colours are deepened like watercolour, the
+ * stalks are drawn in sepia, and the silvery slime becomes a blue-grey pencil
+ * ribbon with blue glints, since white glints would vanish into the paper.
  */
 import { SHARED_TUNING, type Animal, type Creature, type Flock } from "../flock";
 import { INK_DARK, INK_SCALE, ink, type RGB } from "../ink";
@@ -78,6 +82,37 @@ const EYE: RGB = [26, 18, 12];
 const SLIME: RGB = [176, 188, 206];
 const GLINT: RGB = [244, 248, 255];
 
+/** What each part is drawn with in one theme. */
+interface SnailInks {
+  caramel: RGB;
+  brown: RGB;
+  cream: RGB;
+  suture: RGB;
+  apex: RGB;
+  skin: RGB;
+  skinDark: RGB;
+  stalk: RGB;
+  eye: RGB;
+  slime: RGB;
+  glint: RGB;
+}
+
+const DARK_INKS: SnailInks = {
+  caramel: CARAMEL, brown: BROWN, cream: CREAM, suture: SUTURE, apex: APEX,
+  skin: SKIN, skinDark: SKIN_DARK, stalk: STALK, eye: EYE, slime: SLIME, glint: GLINT,
+};
+
+/**
+ * On paper: a richer, warmer shell (burnt caramel, deep umber bands, sutures nearly black) so it
+ * reads like watercolour, a darker, browner body and stalks drawn in sepia ink, and a slime ribbon
+ * in blue-grey pencil whose glints are a cool blue sheen instead of white (white is the paper).
+ */
+const LIGHT_INKS: SnailInks = {
+  caramel: [196, 132, 70], brown: [112, 60, 26], cream: [236, 204, 140], suture: [56, 30, 14], apex: [212, 168, 108],
+  skin: [170, 142, 108], skinDark: [92, 70, 48], stalk: [112, 88, 64], eye: [16, 10, 6],
+  slime: [92, 110, 150], glint: [40, 104, 196],
+};
+
 /** Points in each snail's slime ribbon, and how far apart they're laid, px. */
 const SLIME_POINTS = 220;
 const SLIME_STEP = 5;
@@ -116,7 +151,7 @@ export const snails: Animal<Snail> = {
   area: 150000,
   scale: 1.25,
   speed: 9,
-  trail: { light: [150, 160, 178], dark: [200, 212, 230] },
+  trail: { light: [112, 126, 156], dark: [200, 212, 230] },
 
   create: (c) => ({
     ...c,
@@ -140,6 +175,8 @@ export const snails: Animal<Snail> = {
     s.slimeCount = 0;
   },
 
+  /** The pointer is taken through flock.lure() in update, so skip the generic pull. */
+  nudge() {},
   update(s, flock, dt) {
     const k = flock.tuning as typeof DEFAULTS;
     const t = flock.time;
@@ -158,7 +195,7 @@ export const snails: Animal<Snail> = {
     // A slow, gentle meander, and a lazy turn toward it (steering clear of snails at the same depth).
     s.wander += -s.wander * 0.12 * dt + rand(-1, 1) * Math.sqrt(dt) * 0.25;
     s.wander = clamp(s.wander, -0.7, 0.7);
-    let want = flock.heading + s.bias * k.spread + s.wander;
+    let want = flock.lure(s, flock.heading + s.bias * k.spread + s.wander);
     const acc = flock.begin();
     flock.separate(s, k.separation, 0.5);
     if (acc.x || acc.y) {
@@ -228,6 +265,7 @@ function drawSlime(s: Snail, pen: Pen, flock: Flock<Snail>) {
   const m = s.slime;
   const half = 0.06 * s.span;
   const base = pen.fogFor(s.depth);
+  const { slime, glint: sheen } = pen.theme === "light" ? LIGHT_INKS : DARK_INKS;
   for (let n = 0; n < s.slimeCount; n++) {
     const i = ((s.slimeAt + SLIME_POINTS - 1 - n) % SLIME_POINTS) * 4;
     const age = (t - m[i + 3]) / life;
@@ -240,8 +278,8 @@ function drawSlime(s: Snail, pen: Pen, flock: Flock<Snail>) {
       // A glint now and then, each on its own clock.
       const glint = hash3(Math.floor(x / 4), Math.floor(y / 4), Math.floor(t * 1.5 + n * 0.37)) < 0.05 * (1 - age);
       const fog = Math.min(0.95, base * 0.6 + 0.12 + 0.75 * age + (side === 0 ? 0 : 0.1));
-      if (glint) pen.dot(x, y, "'", GLINT, s.depth, Math.min(0.9, fog - 0.3));
-      else pen.dot(x, y, side === 0 ? ":" : ".", SLIME, s.depth, fog);
+      if (glint) pen.dot(x, y, "'", sheen, s.depth, Math.min(0.9, fog - 0.3));
+      else pen.dot(x, y, side === 0 ? ":" : ".", slime, s.depth, fog);
     }
   }
 }
@@ -264,6 +302,7 @@ function drawSnail(s: Snail, pen: Pen, flock: Flock<Snail>) {
   // The apex sits back and to the left of the shell's middle, so the whorls centre on it.
   const apexU = shellU - 0.2 * SHELL_R;
   const apexV = 0.09 * SHELL_R;
+  const { caramel, brown, cream, suture, apex, skin, skinDark, stalk, eye } = pen.theme === "light" ? LIGHT_INKS : DARK_INKS;
 
   pen.shape(pose, 0.66, (u, v) => {
     // Shell, in polar coordinates around the apex, with angle measured from the aperture.
@@ -276,14 +315,14 @@ function drawSnail(s: Snail, pen: Pen, flock: Flock<Snail>) {
       // Distance out along the spiral in whorls: 0 at the outer edge, -1 a whorl in, ...
       const w = Math.log(Math.max(r, 1e-4)) / LN_GROWTH - th / TAU - 0.5;
       if (w < 0) {
-        if (r < 0.12) return ink(out, ...APEX, INK_SCALE, "o");
+        if (r < 0.12) return ink(out, ...apex, INK_SCALE, "o");
         const f = frac(w);
-        if (f < 0.1 || f > 0.94) return ink(out, ...SUTURE, INK_DARK, "@");
-        if (f > 0.5 && f < 0.64) return ink(out, ...CREAM, INK_SCALE, "~");
+        if (f < 0.1 || f > 0.94) return ink(out, ...suture, INK_DARK, "@");
+        if (f > 0.5 && f < 0.64) return ink(out, ...cream, INK_SCALE, "~");
         // Each whorl is rounded: brighter across its crown, a brown band toward its inner edge.
         const g = 0.75 + 0.35 * Math.sin(Math.PI * f);
-        if (f > 0.2 && f < 0.3) return ink(out, BROWN[0] * g, BROWN[1] * g, BROWN[2] * g, INK_SCALE, "=");
-        return ink(out, CARAMEL[0] * g, CARAMEL[1] * g, CARAMEL[2] * g, INK_SCALE, g > 1 ? ".:" : ":;");
+        if (f > 0.2 && f < 0.3) return ink(out, brown[0] * g, brown[1] * g, brown[2] * g, INK_SCALE, "=");
+        return ink(out, caramel[0] * g, caramel[1] * g, caramel[2] * g, INK_SCALE, g > 1 ? ".:" : ":;");
       }
     }
 
@@ -296,10 +335,10 @@ function drawSnail(s: Snail, pen: Pen, flock: Flock<Snail>) {
     const av = Math.abs(v);
     if (av > hw) return false;
     // Two dark lines running back from the stalks along the head.
-    if (u > headU - 0.13 && u < headU - 0.03 && Math.abs(av - 0.032) < 0.008) return ink(out, ...SKIN_DARK, INK_DARK);
-    if (spotted(u, v, 0.034, 0.008, s.id)) return ink(out, ...SKIN_DARK, INK_SCALE);
+    if (u > headU - 0.13 && u < headU - 0.03 && Math.abs(av - 0.032) < 0.008) return ink(out, ...skinDark, INK_DARK);
+    if (spotted(u, v, 0.034, 0.008, s.id)) return ink(out, ...skinDark, INK_SCALE);
     const g = 0.82 + 0.28 * (1 - av / Math.max(hw, 1e-3));
-    return ink(out, SKIN[0] * g, SKIN[1] * g, SKIN[2] * g, INK_SCALE);
+    return ink(out, skin[0] * g, skin[1] * g, skin[2] * g, INK_SCALE);
   });
 
   // Feelers: two short lower tentacles and two long eye stalks, waving slowly, rolled in when hiding.
@@ -311,7 +350,7 @@ function drawSnail(s: Snail, pen: Pen, flock: Flock<Snail>) {
       const la = side * (0.75 + 0.15 * wave);
       pen.toWorld(pose, headU - 0.01, 0.03 * side, at);
       pen.toWorld(pose, headU - 0.01 + Math.cos(la) * 0.06 * reach, 0.03 * side + Math.sin(la) * 0.06 * reach, bt);
-      pen.line(at.x, at.y, bt.x, bt.y, STALK, s.depth);
+      pen.line(at.x, at.y, bt.x, bt.y, stalk, s.depth);
       // Eye stalks: long, reaching forward and out, with an eye on each tip.
       const ea = side * (0.36 + 0.14 * wave);
       const L = 0.16 * reach;
@@ -322,8 +361,8 @@ function drawSnail(s: Snail, pen: Pen, flock: Flock<Snail>) {
       const tv = side * Math.max(Math.abs(bv + Math.sin(ea) * L), (pen.cw * 0.6) / S);
       pen.toWorld(pose, bu, bv, at);
       pen.toWorld(pose, tu, tv, bt);
-      pen.line(at.x, at.y, bt.x, bt.y, STALK, s.depth);
-      if (s.stalk > 0.5) pen.spot(bt.x, bt.y, "•", EYE, STALK, s.depth);
+      pen.line(at.x, at.y, bt.x, bt.y, stalk, s.depth);
+      if (s.stalk > 0.5) pen.spot(bt.x, bt.y, "•", eye, stalk, s.depth);
     }
   }
 

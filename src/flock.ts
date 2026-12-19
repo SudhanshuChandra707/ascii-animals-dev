@@ -11,7 +11,7 @@
  * its Animal definition; the helpers here cover the steering they share.
  */
 import type { RGB } from "./ink";
-import { angleDiff, clamp, rand } from "./math";
+import { angleDiff, clamp, rand, smoothstep } from "./math";
 import type { Pen } from "./renderer";
 
 export interface Creature {
@@ -149,12 +149,33 @@ export interface Animal<C extends Creature = Creature> {
   update(c: C, flock: Flock<C>, dt: number): void;
   /** Take the click itself (e.g. dropping food), instead of startling the creatures near it. */
   tap?(x: number, y: number, flock: Flock<C>): void;
+  /**
+   * Take the pointer's pull yourself instead of the generic one (a push on the velocity and a turn
+   * of the heading), e.g. to aim the next leap instead of sliding a sitting frog. (ux, uy) is the
+   * unit direction it wants this creature to go (toward the pointer, or away from it), weight
+   * 0 → 1 how hard, already scaled by distance, depth and strength.
+   */
+  nudge?(c: C, ux: number, uy: number, weight: number, flock: Flock<C>, dt: number): void;
   /** React to a click; (dx, dy) points away from it and strength fades 1 → 0 with distance. */
   startle?(c: C, dx: number, dy: number, strength: number, flock: Flock<C>): void;
   /** Draw one creature. */
   draw?(c: C, pen: Pen, flock: Flock<C>): void;
   /** Draw the whole flock at once instead, for animals drawn as a crowd. */
   drawAll?(flock: Flock<C>, pen: Pen): void;
+}
+
+/** How the animals take the pointer: ignore it, drift toward it, or shy away from it. */
+export type CursorMode = "off" | "follow" | "avoid";
+
+/** Where the pointer is (px, in the flock's space) and what it does; shared by every flock of an engine. */
+export interface Cursor {
+  x: number;
+  y: number;
+  /** Over the window (and, for touch, while a finger is down). */
+  active: boolean;
+  mode: CursorMode;
+  /** 0–2; 1 is a gentle pull. */
+  strength: number;
 }
 
 export interface WorldEvent {
@@ -166,6 +187,13 @@ export interface WorldEvent {
 }
 
 const STARTLE_RADIUS = 240;
+/** The pointer reaches this far (plus half the creature's size, so it reaches a whale's middle), px. */
+export const CURSOR_RADIUS = 320;
+/** The generic pull at full weight: px/s² on the velocity, and rad/s on the heading. */
+const CURSOR_PUSH = 650;
+const CURSOR_TURN = 2.4;
+/** lure() bends a wanted heading at most this far toward (or away from) the pointer, radians. */
+const LURE_MAX = 1.1;
 /**
  * Size of the nearest individuals (before an animal's own scale) on a laptop-sized screen, about
  * 800px on the short side, px. Populations are tuned at this size; smaller screens draw everyone
@@ -188,6 +216,15 @@ export class Flock<C extends Creature = Creature> {
   base = 120;
   /** Scratch acceleration the steering helpers add into. */
   readonly acc = { x: 0, y: 0 };
+  /**
+   * Multiplies the population on top of tuning.density: an engine sets it for a mixed scene (so
+   * several animals together don't crowd the screen) and for auto quality. Not saved anywhere.
+   */
+  densityScale = 1;
+  /** The pointer, when the engine has Cursor follow/avoid on; applied after each animal's update. */
+  cursor: Cursor | null = null;
+  /** Scratch output of pointerPull(): the way to go and how hard. */
+  private readonly pull = { x: 0, y: 0, weight: 0 };
 
   private nextId = 1;
 
@@ -255,7 +292,7 @@ export class Flock<C extends Creature = Creature> {
   get target() {
     const { width: W, height: H, animal } = this;
     const shrink = (this.base / animal.scale / REFERENCE_SIZE) ** 2;
-    const wanted = this.count ?? Math.round(((W * H) / (animal.area * shrink)) * this.tuning.density);
+    const wanted = this.count ?? Math.round(((W * H) / (animal.area * shrink)) * this.tuning.density * this.densityScale);
     return clamp(Math.round(wanted), 1, animal.max ?? 200);
   }
 
@@ -310,10 +347,66 @@ export class Flock<C extends Creature = Creature> {
     // don't pay for it); positions and spans are settled by now.
     this.gDirty = true;
     this.animal.prepare?.(this, dt);
-    for (const c of this.creatures) this.animal.update(c, this, dt);
+    const cursor = this.cursor;
+    if (cursor && cursor.active && cursor.mode !== "off" && cursor.strength > 0) {
+      for (const c of this.creatures) {
+        this.animal.update(c, this, dt);
+        this.followCursor(c, cursor, dt);
+      }
+    } else {
+      for (const c of this.creatures) this.animal.update(c, this, dt);
+    }
     if (measure) this.measureMoves();
     // Everyone has moved: a query between steps (a click, drawing) gets a fresh grid.
     this.gDirty = true;
+  }
+
+  /**
+   * The pointer's pull on one creature, after its own update: strongest close up and for the near
+   * ones, nothing past CURSOR_RADIUS (plus half its size) or while it's startled. Following eases off right at the
+   * pointer so they gather round it instead of jittering on top of it.
+   */
+  private followCursor(c: C, cursor: Cursor, dt: number) {
+    if (!this.pointerPull(c, cursor)) return;
+    const { x: ux, y: uy, weight: w } = this.pull;
+    if (this.animal.nudge) {
+      this.animal.nudge(c, ux, uy, w, this, dt);
+      return;
+    }
+    c.vx += ux * w * CURSOR_PUSH * dt;
+    c.vy += uy * w * CURSOR_PUSH * dt;
+    c.heading += clamp(angleDiff(c.heading, Math.atan2(uy, ux)), -1, 1) * w * CURSOR_TURN * dt;
+  }
+
+  /** Work out the pointer's pull on c into this.pull; false when there is none. */
+  private pointerPull(c: C, cursor: Cursor) {
+    if (c.gone || this.time < c.startledUntil) return false;
+    const dx = cursor.x - c.x;
+    const dy = cursor.y - c.y;
+    const d = Math.hypot(dx, dy);
+    const reach = CURSOR_RADIUS + c.span * 0.5;
+    if (!(d < reach) || d < 1e-3) return false;
+    const fall = 1 - d / reach;
+    let w = fall * fall * cursor.strength * (0.35 + 0.65 * c.depth);
+    const away = cursor.mode === "avoid" ? -1 : 1;
+    if (away > 0) w *= smoothstep(0, Math.min(c.span * 0.6, 90) + 24, d);
+    if (w <= 0) return false;
+    this.pull.x = (dx / d) * away;
+    this.pull.y = (dy / d) * away;
+    this.pull.weight = w;
+    return true;
+  }
+
+  /**
+   * For animals that steer by turning toward a heading they want each step (and so would turn
+   * straight back from the generic pull): the heading they want, bent toward the pointer (or away
+   * from it) by its pull. Returns `want` unchanged when the pointer is off or out of reach.
+   */
+  lure(c: C, want: number) {
+    const cursor = this.cursor;
+    if (!cursor || !cursor.active || cursor.mode === "off" || cursor.strength <= 0 || !this.pointerPull(c, cursor)) return want;
+    const { x, y, weight } = this.pull;
+    return want + clamp(angleDiff(want, Math.atan2(y, x)), -LURE_MAX, LURE_MAX) * Math.min(1, weight * 1.6);
   }
 
   /** Add or remove individuals until the population matches the tuning. */

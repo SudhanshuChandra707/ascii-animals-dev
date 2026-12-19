@@ -23,7 +23,8 @@
  * Look: tiny, dark and glossy, with a sheen that turns violet to green as
  * they bank, and pale speckles. The near ones have a body and two flapping
  * wing strokes, the middle ones a single glyph whose wings beat (v - ^), the
- * far ones a dot.
+ * far ones a dot. On paper (light theme) they're ink specks: a deep violet
+ * to bottle-green gloss, buff speckles, and a lilac flash when scared.
  */
 import { SHARED_TUNING, type Animal, type Creature, type Flock } from "../flock";
 import type { RGB } from "../ink";
@@ -82,6 +83,34 @@ const SPECKLE: RGB = [232, 226, 244];
 const UNDERSIDE: RGB = [236, 228, 255];
 /** Glyphs on a flashing pale block. */
 const INK_DARK_VIOLET: RGB = [44, 26, 78];
+
+/** What a bird is drawn with in one theme. */
+interface StarlingInks {
+  violet: RGB;
+  green: RGB;
+  gloss: RGB;
+  fill: RGB;
+  fillThick: RGB;
+  speckle: RGB;
+  underside: RGB;
+  /** How much the thin parts of the cloud fade back. */
+  thin: number;
+}
+
+const DARK_INKS: StarlingInks = {
+  violet: VIOLET, green: GREEN, gloss: GLOSS, fill: FILL, fillThick: FILL_THICK, speckle: SPECKLE, underside: UNDERSIDE, thin: 0.35,
+};
+
+/**
+ * On paper a murmuration is ink specks on a pale sky: the gloss is deep violet turning to bottle
+ * green (dark enough to read as near-black specks that still shift colour as they bank), the
+ * speckles are buff gold rather than white, a scare flashes lilac instead of white, and the thin
+ * parts fade back less, since fading toward paper makes them vanish rather than glow softly.
+ */
+const LIGHT_INKS: StarlingInks = {
+  violet: [92, 48, 168], green: [18, 112, 92], gloss: [62, 34, 120], fill: FILL, fillThick: [54, 30, 92],
+  speckle: [184, 132, 48], underside: [160, 120, 228], thin: 0.2,
+};
 
 /** How long a scare takes to hop from one bird to the next at Wave speed 1, s. */
 const HOP = 0.13;
@@ -389,25 +418,34 @@ export const starlings: Animal<Starling> = {
 const wing = { x: 0, y: 0 };
 const shoulder = { x: 0, y: 0 };
 
+/** A bird's colour: its sheen (0 violet → 1 green), glossier where packed, speckled or flashing when scared. */
+function plumage(C: StarlingInks, sheen: number, dense: number, speckled: boolean, scare: number) {
+  let color = mix(C.violet, C.green, sheen * sheen * 0.75);
+  // Packed parts are darker and glossier.
+  color = mix(color, C.gloss, dense * 0.4);
+  if (speckled) color = C.speckle;
+  if (scare > 0) color = mix(color, C.underside, scare);
+  return color;
+}
+
 function drawStarling(b: Starling, pen: Pen, flock: Flock<Starling>) {
   const k = flock.tuning as typeof DEFAULTS;
   const t = pen.t;
   const S = b.span;
+  const C = pen.theme === "light" ? LIGHT_INKS : DARK_INKS;
   // The sheen turns violet → green as the bird banks.
   const sheen = 0.5 + 0.5 * Math.sin(b.heading * 2 + t * 0.9 + b.id * 0.37);
-  let color = mix(VIOLET, GREEN, sheen * sheen * 0.75);
-  // Packed parts are darker and glossier.
-  color = mix(color, GLOSS, b.dense * 0.4);
   // Pale speckles twinkling here and there.
   const speckled = hash3(b.id, Math.floor(t * 3 + b.roll * 7), 11) < k.sparkle * 0.9;
-  if (speckled) color = SPECKLE;
   // Scared birds flash their pale undersides, so the wave shows as it travels.
   const scare = clamp((b.panic - 0.1) * 1.4, 0, 1);
-  if (scare > 0) color = mix(color, UNDERSIDE, scare);
+  const color = plumage(C, sheen, b.dense, speckled, scare);
   // Thin parts fade back; packed ones and scared ones stand out.
-  const fog = clamp(pen.fogFor(b.depth) + 0.35 * (1 - b.dense) - 0.4 * scare, 0, 0.92);
-  const fill = b.dense > 0.7 ? FILL_THICK : FILL;
+  const fog = clamp(pen.fogFor(b.depth) + C.thin * (1 - b.dense) - 0.4 * scare, 0, 0.92);
+  const fill = b.dense > 0.7 ? C.fillThick : C.fill;
   const solid = b.dense > 0.55 && scare < 0.5;
+  // On paper the plumage is ink-dark, which would vanish on a dark block: there it keeps the bright sheen.
+  const glyph = solid && C !== DARK_INKS ? plumage(DARK_INKS, sheen, b.dense, speckled, scare) : color;
   // Wings up, level or down.
   const beat = Math.cos(b.phase);
   const flap = beat > 0.35 ? "v" : beat < -0.35 ? "^" : "-";
@@ -420,14 +458,14 @@ function drawStarling(b: Starling, pen: Pen, flock: Flock<Starling>) {
 
   // Far: a single dot, heavier where the flock is thick.
   if (S < pen.cw * 1.6) {
-    if (solid) pen.spot(b.x, b.y, ".", color, fill, b.depth);
+    if (solid) pen.spot(b.x, b.y, ".", glyph, fill, b.depth);
     else pen.dot(b.x, b.y, b.dense > 0.3 || scare > 0 ? "*" : beat > 0 ? "." : "'", color, b.depth, fog);
     return;
   }
 
   // Middle distance: one glyph whose wings flap up and down, on a dark block where the flock is thick.
   if (S < pen.cw * 2.8) {
-    if (solid) pen.spot(b.x, b.y, flap, color, fill, b.depth);
+    if (solid) pen.spot(b.x, b.y, flap, glyph, fill, b.depth);
     else pen.dot(b.x, b.y, flap, color, b.depth, fog);
     return;
   }
@@ -435,7 +473,7 @@ function drawStarling(b: Starling, pen: Pen, flock: Flock<Starling>) {
   // Near: a body and two wing strokes out to the sides, the tips sweeping forward and back with each beat.
   const h = b.heading;
   if (scare > 0.3) pen.spot(b.x, b.y, "o", INK_DARK_VIOLET, mix(FILL_THICK, UNDERSIDE, 0.25 + 0.5 * scare), b.depth);
-  else if (solid) pen.spot(b.x, b.y, speckled ? "*" : "o", color, fill, b.depth);
+  else if (solid) pen.spot(b.x, b.y, speckled ? "*" : "o", glyph, fill, b.depth);
   else pen.dot(b.x, b.y, "o", color, b.depth, fog);
   const reach = Math.max(pen.cw * 1.4, S * 0.5) * (0.65 + 0.35 * Math.abs(Math.sin(b.phase)));
   for (const side of [-1, 1]) {

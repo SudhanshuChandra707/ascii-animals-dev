@@ -37,27 +37,35 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-:root {
+:root,
+[data-theme="light"] {
+  /*
+   * Light: frosted glass on paper. A whiter-than-paper tint, soft dark edges and shadows instead
+   * of bright rims, and text dark enough for WCAG AA on the glass (muted text is 5.5:1 on paper).
+   */
   --bg: #f6f3ec;
   --text: #1b1f30;
-  --text-soft: rgba(27, 31, 48, 0.72);
-  --muted: rgba(27, 31, 48, 0.42);
-  --tint-a: 0.34;
-  --tint-b: 0.08;
-  --glass-edge: rgba(255, 255, 255, 0.8);
-  --glass-rim: rgba(255, 255, 255, 0.95);
-  --glass-rim-low: rgba(255, 255, 255, 0.35);
-  --glass-glow: rgba(255, 255, 255, 0.35);
-  --glass-sheen: rgba(255, 255, 255, 0.35);
-  --glass-shadow: 0 12px 40px rgba(28, 40, 96, 0.14), 0 2px 8px rgba(28, 40, 96, 0.08);
-  --chip: rgba(255, 255, 255, 0.4);
-  --chip-hover: rgba(255, 255, 255, 0.7);
-  --chip-edge: rgba(27, 31, 48, 0.1);
+  --text-soft: rgba(27, 31, 48, 0.8);
+  --muted: rgba(27, 31, 48, 0.7);
+  --tint-a: 0.5;
+  --tint-b: 0.2;
+  /* What the glass does to the page behind it: on paper, a touch brighter rather than more saturated. */
+  --tone: saturate(105%) brightness(1.025);
+  --glass-edge: rgba(27, 31, 48, calc(0.11 * var(--edge, 1)));
+  --glass-rim: rgba(255, 255, 255, calc(0.9 * var(--edge, 1)));
+  --glass-rim-low: rgba(27, 31, 48, calc(0.04 * var(--edge, 1)));
+  --glass-glow: rgba(255, 255, 255, 0.45);
+  --glass-sheen: rgba(255, 255, 255, 0.4);
+  --glass-shadow: 0 14px 40px rgba(28, 34, 60, 0.12), 0 2px 8px rgba(28, 34, 60, 0.07);
+  --chip: rgba(255, 255, 255, 0.6);
+  --chip-hover: rgba(255, 255, 255, 0.95);
+  --chip-edge: rgba(27, 31, 48, 0.12);
+  --track: rgba(27, 31, 48, 0.16);
   --accent: #2a5fe6;
-  --accent-soft: rgba(42, 95, 230, 0.12);
+  --accent-soft: rgba(42, 95, 230, 0.1);
   --accent-edge: rgba(42, 95, 230, 0.35);
-  --thumb: rgba(255, 255, 255, 0.85);
-  --focus: rgba(42, 95, 230, 0.28);
+  --thumb: #fff;
+  --focus: #2a5fe6;
   color-scheme: light;
 }
 [data-theme="dark"] {
@@ -82,6 +90,8 @@
   --accent-edge: rgba(122, 162, 255, 0.4);
   --thumb: rgba(255, 255, 255, 0.14);
   --focus: rgba(122, 162, 255, 0.3);
+  --tone: saturate(180%);
+  --track: var(--chip-edge);
   color-scheme: dark;
 }
 
@@ -107,12 +117,12 @@ svg { display: block; }
     inset -1px -1px 0 var(--glass-rim-low),
     inset 0 0 24px var(--glass-glow),
     var(--glass-shadow);
-  -webkit-backdrop-filter: blur(var(--blur, 6px)) saturate(180%);
-  backdrop-filter: blur(var(--blur, 6px)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--blur, 6px)) var(--tone);
+  backdrop-filter: blur(var(--blur, 6px)) var(--tone);
   transition: background 0.4s, border-color 0.4s, box-shadow 0.4s;
 }
 /* Refract what's behind the glass, so the butterflies and grid bend at the edges. */
-.liquid .glass { backdrop-filter: url(#liquid-glass) blur(var(--blur, 6px)) saturate(180%); }
+.liquid .glass { backdrop-filter: url(#liquid-glass) blur(var(--blur, 6px)) var(--tone); }
 /* Specular sheen across the top of the pane. */
 .glass::after {
   content: "";
@@ -420,7 +430,7 @@ svg { display: block; }
 [data-theme="dark"] .tweaks { --tint-a: 0.1; --tint-b: 0.06; }
 [data-theme="dark"] .tweaks, [data-theme="dark"] .tweaks-open { background-color: rgba(10, 12, 20, 0.55); }
 /* Keep the panel readable: frosted, no refraction. */
-.liquid .tweaks { backdrop-filter: blur(var(--blur)) saturate(180%); }
+.liquid .tweaks { backdrop-filter: blur(var(--blur)) var(--tone); }
 .tweaks[hidden], .tweaks-open[hidden] { display: none; }
 .tweaks-head { display: flex; align-items: center; gap: 6px; padding: 12px 10px 10px 16px; border-bottom: 1px solid var(--chip-edge); }
 .tweaks-head h2 { flex: 1; margin: 0; font-size: 13px; font-weight: 500; }
@@ -489,9 +499,9 @@ svg { display: block; }
 .tweaks input[type="range"]::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(to right, var(--accent) var(--fill, 50%), var(--chip-edge) var(--fill, 50%));
+  background: linear-gradient(to right, var(--accent) var(--fill, 50%), var(--track) var(--fill, 50%));
 }
-.tweaks input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--chip-edge); }
+.tweaks input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--track); }
 .tweaks input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
 .tweaks input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -554,9 +564,164 @@ svg { display: block; }
   cursor: pointer;
   --blur: 10px;
 }
-.liquid .tweaks-open { backdrop-filter: blur(var(--blur)) saturate(180%); }
+.liquid .tweaks-open { backdrop-filter: blur(var(--blur)) var(--tone); }
 .tweaks-open:hover { color: var(--text); }
 
+/* ── light theme: the chrome's literals that assume a dark page ── */
+
+/* The current animal sits on a white key with a hairline edge; pale swatches get a rim to show on it. */
+[data-theme="light"] .choices .thumb { box-shadow: inset 0 1px 0 var(--glass-rim), 0 0 0 1px rgba(27, 31, 48, 0.07), 0 2px 8px rgba(28, 34, 60, 0.12); }
+[data-theme="light"] .choices .dot { box-shadow: inset 0 0 0 1px rgba(27, 31, 48, 0.16); }
+
+/* The mark: a clear lens on paper. A white catch-light and a dark lower rim, with the cell grid inked in. */
+[data-theme="light"] .logo::before {
+  background:
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.95) 0 7%, rgba(255, 255, 255, 0.4) 16%, transparent 34%),
+    radial-gradient(circle at 70% 88%, rgba(42, 95, 230, 0.16), transparent 46%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.25) 58%, rgba(27, 31, 48, 0.07) 100%);
+  box-shadow:
+    inset 1px 1.5px 0 rgba(255, 255, 255, 0.95),
+    inset -1px -1.5px 0 rgba(27, 31, 48, 0.12),
+    inset 0 0 14px rgba(42, 95, 230, 0.1),
+    0 0 0 1px rgba(27, 31, 48, 0.06),
+    0 10px 24px rgba(28, 34, 60, 0.16);
+  -webkit-backdrop-filter: blur(6px) saturate(110%);
+  backdrop-filter: blur(6px) saturate(110%);
+}
+[data-theme="light"].liquid .logo::before { backdrop-filter: url(#liquid-glass) blur(6px) saturate(110%); }
+[data-theme="light"] .logo::after {
+  background: radial-gradient(circle, rgba(27, 31, 48, 0.62) 0 0.9px, transparent 1.4px) 1px 1px / 6px 6px;
+  mix-blend-mode: multiply;
+  opacity: 0.6;
+}
+
+[data-theme="light"] .greeting { color: var(--text); }
+[data-theme="light"] .greeting-text:hover { text-decoration-color: rgba(27, 31, 48, 0.35); }
+[data-theme="light"] .greeting-text:focus-visible,
+[data-theme="light"] .greeting-input:focus-visible { outline-color: var(--focus); }
+[data-theme="light"] .greeting-input { background: rgba(255, 255, 255, 0.72); box-shadow: 0 0 0 1px rgba(27, 31, 48, 0.1); }
+[data-theme="light"] .greeting-input::placeholder { color: rgba(27, 31, 48, 0.56); }
+
+[data-theme="light"] .composer {
+  --glass-rim: rgba(255, 255, 255, calc(0.9 * var(--edge, 1)));
+  --glass-sheen: rgba(255, 255, 255, 0.3);
+  --composer-text: #1b1f30;
+  --composer-muted: #646875;
+  /* The glass is clear by default, so a paper-coloured halo keeps the type legible over a passing whale. */
+  text-shadow: 0 0 3px rgba(250, 248, 243, 0.95), 0 0 10px rgba(250, 248, 243, 0.8);
+}
+/* Focused: a blue edge that stays at 3:1 whatever the Edge slider says, since it's the focus indicator. */
+[data-theme="light"] .composer:focus-within {
+  border-color: rgba(42, 95, 230, 0.85);
+  box-shadow:
+    inset 1px 1px 0 var(--glass-rim),
+    inset -1px -1px 0 var(--glass-rim-low),
+    inset 0 0 24px var(--glass-glow),
+    0 0 0 3px rgba(42, 95, 230, 0.12),
+    var(--glass-shadow);
+}
+[data-theme="light"] .pill { border-color: rgba(27, 31, 48, 0.16); color: #474b59; }
+[data-theme="light"] .pill:hover { background: rgba(27, 31, 48, 0.05); color: var(--composer-text); }
+[data-theme="light"] .icon-btn:hover { background: rgba(27, 31, 48, 0.06); color: var(--composer-text); }
+[data-theme="light"] .pill:focus-visible,
+[data-theme="light"] .icon-btn:focus-visible,
+[data-theme="light"] .send:focus-visible { outline-color: var(--focus); }
+[data-theme="light"] .send { background: #1b1f30; color: #f6f3ec; }
+[data-theme="light"] .send:hover:not(:disabled) { background: var(--accent); color: #fff; }
+[data-theme="light"] .send:disabled { background: rgba(27, 31, 48, 0.08); color: #7d808b; }
+
+/* The panel is milkier on paper, so its small type stays readable over a passing animal. */
+[data-theme="light"] .tweaks,
+[data-theme="light"] .tweaks-open { background-color: rgba(248, 246, 241, 0.6); }
+[data-theme="light"] .tweaks-action.confirm { color: #b42318; background: rgba(220, 38, 38, 0.08); border-color: rgba(180, 35, 24, 0.4); }
+[data-theme="light"] .tweaks-action.confirm:hover { color: #8f1c13; background: rgba(220, 38, 38, 0.14); }
+[data-theme="light"] .tweaks-tip {
+  border-color: rgba(27, 31, 48, 0.12);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 10px 30px rgba(28, 34, 60, 0.14), 0 1px 4px rgba(28, 34, 60, 0.08);
+}
+[data-theme="light"] .tweaks input[type="range"]::-webkit-slider-thumb {
+  border-color: rgba(27, 31, 48, 0.52);
+  box-shadow: 0 1px 3px rgba(28, 34, 60, 0.22);
+}
+[data-theme="light"] .tweaks input[type="range"]::-moz-range-thumb {
+  border-color: rgba(27, 31, 48, 0.52);
+  box-shadow: 0 1px 3px rgba(28, 34, 60, 0.22);
+}
+/* Off switches get a track dark enough to read as a control (3:1 on the panel). */
+[data-theme="light"] .tweaks input[type="checkbox"] { background: rgba(27, 31, 48, 0.52); }
+[data-theme="light"] .tweaks input[type="checkbox"]:checked { background: var(--accent); }
+
+
+/* ── wave 2: scenes in the choices, quick switches, more kinds of tweak ── */
+
+/* Scenes follow the animals in the same row, after a hairline. */
+.choices .divider {
+  flex: none;
+  align-self: center;
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--chip-edge);
+}
+/* A scene's dots: its animals' colours, overlapping a little. */
+.choices .dots { display: inline-flex; }
+.choices .dots .dot + .dot { margin-left: -3px; }
+
+/* With Tweaks open, keep the (centred) row clear of the panel on the right. */
+@media (min-width: 721px) {
+  body:has(.tweaks:not([hidden])) .choices { max-width: max(240px, calc(100vw - 660px)); }
+}
+
+/* The theme switch, top left. */
+.quick {
+  top: 16px;
+  left: 16px;
+  z-index: 10;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  --blur: 10px;
+}
+.liquid .quick { backdrop-filter: blur(var(--blur)) var(--tone); }
+[data-theme="dark"] .quick { background-color: rgba(10, 12, 20, 0.55); }
+.quick .icon-btn { width: 32px; height: 32px; color: var(--text-soft); }
+.quick .icon-btn:hover { color: var(--text); background: var(--chip-hover); }
+.quick .icon-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* The theme button shows what it switches to. */
+[data-theme="dark"] .quick .moon, [data-theme="light"] .quick .sun { display: none; }
+
+/* A few options as small buttons (Pointer, Weather, Theme…). */
+.tweaks-row.select { grid-template-columns: auto 1fr; }
+.tweaks-seg {
+  justify-self: end;
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--chip-edge);
+  border-radius: 999px;
+  background: var(--chip);
+}
+.tweaks-seg button {
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.tweaks-seg button:hover { color: var(--text); }
+.tweaks-seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent-edge); }
+.tweaks-seg button:focus-visible, .tweaks-buttons button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tweaks-buttons { display: inline-flex; gap: 4px; }
+.tweaks-buttons .tweaks-action { white-space: nowrap; }
+.tweaks-row.actions.many .tweaks-buttons { grid-column: 1 / -1; margin-top: 6px; }
+.tweaks-buttons .tweaks-action:hover:not(:disabled) { background: var(--chip-hover); color: var(--text); }
+.tweaks-buttons .tweaks-action:disabled { opacity: 0.45; cursor: default; }
+.tweaks-row.readout .tweaks-value { font-variant-numeric: tabular-nums; }
+[data-theme="light"] .tweaks-seg button { color: rgba(27, 31, 48, 0.72); }
 
 @media (max-width: 520px) {
   .pill span { display: none; }
@@ -570,8 +735,9 @@ svg { display: block; }
   .top-bar { top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; translate: none; justify-content: center; }
   .choices { max-width: 100%; }
   .tweaks-open { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); right: 12px; }
+  .quick { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; }
   .tweaks { top: auto; bottom: 12px; left: 12px; right: 12px; width: auto; max-height: 70vh; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .glass, .choices .thumb, .choices button, .send, .pill, .icon-btn, .greeting-text { transition: none; }
+  .glass, .choices .thumb, .choices button, .send, .pill, .icon-btn, .greeting-text, .tweaks-seg button { transition: none; }
 }

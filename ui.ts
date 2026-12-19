@@ -2,6 +2,16 @@
  * Page chrome shared by every scene: the greeting, glass segmented choices and the chat composer.
  */
 
+/** Day starts and night falls at these hours (local time) for the Clock theme. */
+export const DAY_FROM = 7;
+export const NIGHT_FROM = 19;
+
+/** The Clock theme: paper by day, ink at night. */
+export function themeAt(date = new Date()): "light" | "dark" {
+  const h = date.getHours();
+  return h >= DAY_FROM && h < NIGHT_FROM ? "light" : "dark";
+}
+
 /** Where the greeting's name is remembered, next to the animals' saved tweaks. */
 export const NAME_KEY = "ascii-animals:name";
 const NAME_MAX = 40;
@@ -184,6 +194,10 @@ export interface Choice {
   label: string;
   /** CSS colour for a dot before the label; none if left out. */
   swatch?: string;
+  /** CSS colours for a row of small dots instead (a scene's animals). */
+  swatches?: string[];
+  /** Starts a new group: a divider goes before it, with this as its accessible name. */
+  group?: string;
 }
 
 /**
@@ -196,14 +210,26 @@ export function mountChoices(host: HTMLElement, choices: Choice[], current: stri
   thumb.setAttribute("aria-hidden", "true");
   host.append(thumb);
 
+  const dividers: HTMLElement[] = [];
   const buttons = choices.map((c) => {
     const b = document.createElement("button");
     b.type = "button";
     b.setAttribute("role", "radio");
     b.dataset.value = c.value;
     const dot = c.swatch ? `<span class="dot" style="--swatch: ${c.swatch}" aria-hidden="true"></span>` : "";
-    b.innerHTML = `${dot}<span>${c.label}</span>`;
+    const dots = c.swatches
+      ? `<span class="dots" aria-hidden="true">${c.swatches.map((s) => `<span class="dot" style="--swatch: ${s}"></span>`).join("")}</span>`
+      : "";
+    b.innerHTML = `${dot}${dots}<span>${c.label}</span>`;
     b.addEventListener("click", () => select(c.value, true));
+    if (c.group) {
+      const divider = document.createElement("span");
+      divider.className = "divider";
+      divider.setAttribute("role", "separator");
+      divider.setAttribute("aria-label", c.group);
+      host.append(divider);
+      dividers.push(divider);
+    }
     host.append(b);
     return b;
   });
@@ -249,5 +275,6 @@ export function mountChoices(host: HTMLElement, choices: Choice[], current: stri
     host.removeEventListener("keydown", onKey);
     thumb.remove();
     for (const b of buttons) b.remove();
+    for (const d of dividers) d.remove();
   };
 }

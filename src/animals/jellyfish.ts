@@ -1,5 +1,8 @@
 /**
- * Bioluminescent jellyfish pulsing along the course. Made for dark mode.
+ * Bioluminescent jellyfish pulsing along the course. On dark they glow; on
+ * paper (the light theme) they are painted instead: a deep magenta bell with
+ * a plum rim and pale ribs, inside a rose watercolour halo that blooms with
+ * each pulse, and ink-dark arms and threads.
  *
  * Swimming is pulse-and-coast: the bell squeezes (narrower and longer), which
  * shoves the jelly forward, then it relaxes and coasts on drag until the next
@@ -16,7 +19,7 @@
  *   snow       glowing specks drifting slowly through the water
  */
 import { SHARED_TUNING, type Animal, type Creature, type Flock } from "../flock";
-import { INK_GLOW, INK_LIT, ink, type RGB } from "../ink";
+import { INK_DARK, INK_GLASS, INK_GLOW, INK_LIT, INK_SCALE, ink, type RGB } from "../ink";
 import { angleDiff, clamp, frac, hash3, rand, smoothstep, TAU } from "../math";
 import type { Pen, Pose } from "../renderer";
 
@@ -47,22 +50,79 @@ const DEFAULTS = {
 };
 
 // Magenta: every animal has its own colour, and blue belongs to the butterflies.
-const CROWN: RGB = [255, 168, 230];
-const BODY: RGB = [232, 56, 182];
-const RIM: RGB = [255, 200, 240];
-const LOBES: RGB = [255, 214, 244];
-const DOTS: RGB = [255, 240, 250];
-const FRILL: RGB = [255, 214, 240];
-const CORE: RGB = [204, 56, 172];
-const TENTACLE: RGB = [232, 100, 204];
-const SNOW: RGB = [255, 170, 226];
+interface Look {
+  crown: RGB;
+  body: RGB;
+  /** Ink kind for the bell's body, rim (and ribs), dots and lobes. */
+  bellKind: number;
+  rim: RGB;
+  rimKind: number;
+  lobes: RGB;
+  lobeKind: number;
+  dots: RGB;
+  dotKind: number;
+  /** The halo around the bell: colour, kind, glyph, and how much fainter than the bell it is. */
+  halo: RGB;
+  haloKind: number;
+  haloGlyph: string;
+  haloFade: number;
+  frill: RGB;
+  core: RGB;
+  tentacle: RGB;
+  snow: RGB;
+}
+
+/** Lit from within, glowing on the dark. */
+const DARK: Look = {
+  crown: [255, 168, 230],
+  body: [232, 56, 182],
+  bellKind: INK_LIT,
+  rim: [255, 200, 240],
+  rimKind: INK_LIT,
+  lobes: [255, 214, 244],
+  lobeKind: INK_LIT,
+  dots: [255, 240, 250],
+  dotKind: INK_LIT,
+  halo: [255, 200, 240],
+  haloKind: INK_GLOW,
+  haloGlyph: ".",
+  haloFade: 0.55,
+  frill: [255, 214, 240],
+  core: [204, 56, 172],
+  tentacle: [232, 100, 204],
+  snow: [255, 170, 226],
+};
+
+/**
+ * Painted on paper: light can't glow there, so the bell is a deep magenta body (rose at the
+ * crown) ringed in plum with pale ribs and dots, sitting in a rose wash for its halo, and the
+ * arms and threads are inked dark enough to read.
+ */
+const LIGHT: Look = {
+  crown: [214, 88, 172],
+  body: [168, 22, 126],
+  bellKind: INK_SCALE,
+  rim: [116, 18, 92],
+  rimKind: INK_DARK,
+  lobes: [150, 30, 118],
+  lobeKind: INK_GLASS,
+  dots: [196, 60, 156],
+  dotKind: INK_DARK,
+  halo: [232, 120, 196],
+  haloKind: INK_GLASS,
+  haloGlyph: ".",
+  haloFade: 0.2,
+  frill: [178, 40, 140],
+  core: [118, 28, 96],
+  tentacle: [172, 52, 142],
+  snow: [196, 84, 164],
+};
 
 /** Screen area per speck of marine snow, px². */
 const SNOW_AREA = 6000;
 
 const at = { x: 0, y: 0 };
 const bt = { x: 0, y: 0 };
-const mix = (a: RGB, b: RGB, f: number): RGB => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
 
 export const jellyfish: Animal<Jelly> = {
   key: "jellyfish",
@@ -81,7 +141,7 @@ export const jellyfish: Animal<Jelly> = {
   area: 95000,
   scale: 1.6,
   speed: 55,
-  trail: { light: [200, 80, 170], dark: [255, 130, 214] },
+  trail: { light: [206, 92, 174], dark: [255, 130, 214] },
 
   create: (c) => ({ ...c, phase: rand(0, TAU), squeeze: 0, turn: 0 }),
 
@@ -143,6 +203,8 @@ function drawJelly(j: Jelly, pen: Pen, flock: Flock<Jelly>) {
   const u0 = -0.04;
   const sway = clamp(-j.turn * 0.5, -0.5, 0.5);
   const flash = pulseGlow(j) * k.pulseGlow;
+  const L = pen.theme === "light" ? LIGHT : DARK;
+  const { crown, body, rim, dots } = L;
 
   // Hair-thin tentacles: faint threads, roots toward the middle of the rim.
   for (let n = 0; n < 8; n++) {
@@ -157,7 +219,7 @@ function drawJelly(j: Jelly, pen: Pen, flock: Flock<Jelly>) {
       const v = v0 * (1 - 0.3 * f) + 0.04 * Math.sin(j.phase - f * 3.5 + n * 1.3) * f + sway * f * f * 0.4;
       pen.toWorld(pose, pu, pv, at);
       pen.toWorld(pose, u, v, bt);
-      pen.line(at.x, at.y, bt.x, bt.y, TENTACLE, j.depth, undefined, Math.min(0.95, base + 0.45 + 0.35 * f));
+      pen.line(at.x, at.y, bt.x, bt.y, L.tentacle, j.depth, undefined, Math.min(0.95, base + 0.45 + 0.35 * f));
       pu = u;
       pv = v;
     }
@@ -176,10 +238,10 @@ function drawJelly(j: Jelly, pen: Pen, flock: Flock<Jelly>) {
       const w = 0.055 * (1 - 0.5 * f) * Math.cos(f * 9 + n * 1.3 + t * 0.6);
       const fog = Math.min(0.95, base + 0.3 * f);
       pen.toWorld(pose, u, v, at);
-      pen.dot(at.x, at.y, i % 3 ? ":" : "|", CORE, j.depth, Math.min(0.95, fog + 0.15));
+      pen.dot(at.x, at.y, i % 3 ? ":" : "|", L.core, j.depth, Math.min(0.95, fog + 0.15));
       for (const side of [-1, 1]) {
         pen.toWorld(pose, u, v + w * side, at);
-        pen.dot(at.x, at.y, "{}~§"[(i + n + (side > 0 ? 1 : 0)) % 4], FRILL, j.depth, fog);
+        pen.dot(at.x, at.y, "{}~§"[(i + n + (side > 0 ? 1 : 0)) % 4], L.frill, j.depth, fog);
       }
     }
     pen.toWorld(pose, u0 - length, v0, at);
@@ -191,8 +253,8 @@ function drawJelly(j: Jelly, pen: Pen, flock: Flock<Jelly>) {
   const h = 1.3 * (1 + 0.18 * flash);
   pen.shape(pose, 0.32 * h + 0.1, (u, v) => {
     const r = Math.hypot((u - u0) / (a * h), v / (b * h));
-    return r < 1 && u > u0 - 0.08 && ink(out, ...RIM, INK_GLOW, ".");
-  }, { fog: clamp(base + 0.55 - 0.3 * flash, 0, 0.95) });
+    return r < 1 && u > u0 - 0.08 && ink(out, L.halo[0], L.halo[1], L.halo[2], L.haloKind, L.haloGlyph);
+  }, { fog: clamp(base + L.haloFade - 0.3 * flash, 0, 0.95) });
 
   // The bell, lit from within.
   pen.shape(pose, 0.42, (u, v) => {
@@ -204,24 +266,31 @@ function drawJelly(j: Jelly, pen: Pen, flock: Flock<Jelly>) {
       // A row of scalloped lobes hanging just off the margin.
       if (Math.abs(dv) > 1 || u > margin || u < margin - 0.04) return false;
       const lobe = 0.04 * Math.sin(frac((dv + 1) * 5.5) * Math.PI);
-      return u > margin - lobe && ink(out, ...LOBES, INK_LIT, "o");
+      return u > margin - lobe && ink(out, L.lobes[0], L.lobes[1], L.lobes[2], L.lobeKind, "o");
     }
     const r = Math.sqrt(r2);
-    if (r > 0.88) return ink(out, ...RIM, INK_LIT, ":;");
+    if (r > 0.88) return ink(out, rim[0], rim[1], rim[2], L.rimKind, ":;");
     const th = Math.atan2(dv, du);
     // A dusting of white dots over the top of the dome.
     if (du > 0.3) {
       const gu = Math.round(du * 11);
       const gv = Math.round(dv * 13);
       const near = Math.hypot(du * 11 - gu, dv * 13 - gv) < 0.32;
-      if (near && hash3(gu, gv, j.id) > 0.45) return ink(out, ...DOTS, INK_LIT, ".'");
+      if (near && hash3(gu, gv, j.id) > 0.45) return ink(out, dots[0], dots[1], dots[2], L.dotKind, ".'");
     }
     // Radial ribs, brighter toward the rim.
-    if (r > 0.35 && frac((th / Math.PI) * 6) < 0.1) return ink(out, ...RIM, INK_LIT, "|");
+    if (r > 0.35 && frac((th / Math.PI) * 6) < 0.1) return ink(out, rim[0], rim[1], rim[2], L.rimKind, "|");
     // Glow: brightest at the crown and toward the rim, a little dimmer in the middle.
     const glow = 0.75 + 0.25 * Math.max(clamp(du, 0, 1), r * r);
-    const c = mix(BODY, CROWN, clamp(du, 0, 1) * 0.8);
-    return ink(out, c[0] * glow, c[1] * glow, c[2] * glow, INK_LIT, " .");
+    const f = clamp(du, 0, 1) * 0.8;
+    return ink(
+      out,
+      (body[0] + (crown[0] - body[0]) * f) * glow,
+      (body[1] + (crown[1] - body[1]) * f) * glow,
+      (body[2] + (crown[2] - body[2]) * f) * glow,
+      L.bellKind,
+      " .",
+    );
   }, { light: (0.92 + 0.18 * sq) * (1 + 0.6 * flash) });
 }
 
@@ -230,12 +299,13 @@ function drawSnow(flock: Flock<Jelly>, pen: Pen) {
   const { width: W, height: H } = flock;
   const n = Math.round((W * H) / SNOW_AREA);
   const t = pen.t;
+  const snow = pen.theme === "light" ? LIGHT.snow : DARK.snow;
   for (let i = 0; i < n; i++) {
     const rise = 3 + 9 * hash3(i, 3, 1);
     const x = hash3(i, 1, 1) * W + Math.sin(t * 0.25 + i) * 6;
     const y = (((hash3(i, 2, 1) * H - t * rise) % H) + H) % H;
     const twinkle = 0.5 + 0.5 * Math.sin(t * (0.8 + 1.6 * hash3(i, 4, 1)) + i);
     const big = hash3(i, 5, 1) > 0.92;
-    pen.dot(x, y, big ? "*" : ".", SNOW, 1, Math.min(0.95, 0.35 + 0.5 * (1 - twinkle) + (big ? 0 : 0.15)));
+    pen.dot(x, y, big ? "*" : ".", snow, 1, Math.min(0.95, 0.35 + 0.5 * (1 - twinkle) + (big ? 0 : 0.15)));
   }
 }

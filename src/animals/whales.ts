@@ -21,7 +21,11 @@
  * Look: a deep indigo-slate back, lighter mottling, knobs and barnacles on
  * the head, a pale underside showing along the flanks with ventral grooves
  * near the throat, a small dorsal hump, flukes with a white scalloped
- * trailing edge. Made for dark mode.
+ * trailing edge. On paper (light theme) the pale parts can't glow, so the
+ * whale is inked instead: the white fins become a pale periwinkle wash held by
+ * a dark indigo pencil line, the flukes' white scalloped edge is inked, the
+ * flanks are a deeper periwinkle, barnacles are cream crusts with inked
+ * centres and the blow is a blue-grey spray.
  *
  * Cost: big shapes, so the samplers stay cheap. All the spine work (the
  * drawn spine, arc lengths, the spine in the body's own frame, bounds) is
@@ -117,6 +121,40 @@ const UNDER_MARK: RGB = [52, 60, 128];
 const MIST: RGB = [216, 228, 255];
 /** Roughly what a lit back block looks like, for mist drifting over it. */
 const BACK_BLOCK: RGB = [46, 54, 114];
+
+/** What each part is drawn with in one theme. */
+interface WhaleInks {
+  belly: RGB;
+  knob: RGB;
+  knobKind: number;
+  barnacle: RGB;
+  barnacleKind: number;
+  finEdge: RGB;
+  /** The fins' outline (on paper only; in the dark the pale fins carry their own shape). */
+  rim: RGB;
+  flukeEdge: RGB;
+  flukeEdgeKind: number;
+  underside: RGB;
+  /** Mist over open water. */
+  mist: RGB;
+}
+
+const DARK_INKS: WhaleInks = {
+  belly: BELLY, knob: KNOB, knobKind: INK_LIT, barnacle: BARNACLE, barnacleKind: INK_LIT, finEdge: FIN_EDGE,
+  rim: BARNACLE, flukeEdge: FLUKE_EDGE, flukeEdgeKind: INK_SCALE, underside: UNDERSIDE, mist: MIST,
+};
+
+/**
+ * On paper: the indigo back stays a deep wash, but everything pale-on-dark is redrawn. The white
+ * fins become a pale periwinkle wash inside a dark indigo pencil line; barnacles turn to cream
+ * crusts with inked centres; the scalloped trailing edge of the flukes is inked; the flanks are a
+ * deeper periwinkle so their soft edges still show; the blow is a blue-grey spray, not white mist.
+ */
+const LIGHT_INKS: WhaleInks = {
+  belly: [116, 132, 208], knob: [150, 164, 230], knobKind: INK_SCALE, barnacle: [236, 230, 214], barnacleKind: INK_SCALE,
+  finEdge: [176, 188, 236], rim: [34, 40, 96], flukeEdge: [150, 164, 228], flukeEdgeKind: INK_SCALE,
+  underside: [178, 190, 236], mist: [84, 106, 176],
+};
 
 /** Body half-width at s (0 snout → 1 fluke notch), as a fraction of length. */
 function halfWidth(s: number) {
@@ -230,13 +268,15 @@ export const whales: Animal<Whale> = {
     w.nextSpout = flock.time + rand(1, 14);
   },
 
+  /** The pointer is taken through flock.lure() in update, so skip the generic pull. */
+  nudge() {},
   update(w, flock, dt) {
     const k = flock.tuning as typeof DEFAULTS;
     const t = flock.time;
     const cruise = flock.cruise(w);
 
     // Long, lazy curves around the course, and a slow turn: whales don't steer hard.
-    let want = flock.heading + w.bias * k.spread + k.meander * 0.4 * Math.sin(t * 0.09 + w.id * 2.3);
+    let want = flock.lure(w, flock.heading + w.bias * k.spread + k.meander * 0.4 * Math.sin(t * 0.09 + w.id * 2.3));
     const acc = flock.begin();
     flock.separate(w, k.separation, 0.36);
     if (acc.x || acc.y) want = Math.atan2(Math.sin(want) * cruise + acc.y * 0.3, Math.cos(want) * cruise + acc.x * 0.3);
@@ -428,6 +468,8 @@ function drawBody(w: Whale, pen: Pen, L: number, total: number, fog: number) {
   const seed = w.id * 1.37;
   const groove = lineGlyph(p.heading);
   const id = w.id;
+  const C = pen.theme === "light" ? LIGHT_INKS : DARK_INKS;
+  const { belly, knob, knobKind, barnacle, barnacleKind } = C;
 
   pen.shape(p, reach + M, (u, v) => {
     if (u < uMin || u > uMax || v < vMin || v > vMax) return false;
@@ -467,12 +509,12 @@ function drawBody(w: Whale, pen: Pen, L: number, total: number, fog: number) {
 
     // The pale underside shows along the flanks: wider at the throat, with the ventral grooves.
     const rim = s < 0.42 ? 0.68 + 0.2 * smoothstep(0.08, 0.42, s) : 0.88;
-    if (x > rim && s > 0.04 && s < 0.86) return ink(out, ...BELLY, INK_SCALE, s < 0.42 ? groove : null);
+    if (x > rim && s > 0.04 && s < 0.86) return ink(out, ...belly, INK_SCALE, s < 0.42 ? groove : null);
     // Knobs on the head and barnacles on the chin.
     if (s < 0.17) {
-      if (s < 0.045) return ink(out, ...BARNACLE, INK_LIT, "*o");
+      if (s < 0.045) return ink(out, ...barnacle, barnacleKind, "*o");
       const row = aa < 0.012 || Math.abs(x - 0.62) < 0.1;
-      if (row && (s * 40) % 1 < 0.5) return ink(out, ...KNOB, INK_LIT, "o");
+      if (row && (s * 40) % 1 < 0.5) return ink(out, ...knob, knobKind, "o");
     }
     // The blowhole: a dark double slit.
     if (s > BLOWHOLE_AT - 0.01 && s < BLOWHOLE_AT + 0.012 && aa < 0.016) return ink(out, ...BLOWHOLE, INK_DARK, "\"");
@@ -481,7 +523,7 @@ function drawBody(w: Whale, pen: Pen, L: number, total: number, fog: number) {
     if (s >= 0.7 && s < 0.735 && aa < 0.014) return ink(out, ...BLOWHOLE, INK_DARK, "%");
     // Barnacle speckles, mostly on the front half and the flanks.
     if ((s < 0.35 || x > 0.5) && hash3(Math.round(s * 70), Math.round(a * 70), id + 5) > 0.972) {
-      return ink(out, ...BARNACLE, INK_LIT, ".*");
+      return ink(out, ...barnacle, barnacleKind, ".*");
     }
     // Lighter mottling over a back that's brightest along the spine.
     const m = Math.sin(s * 19 + seed) * Math.cos(a * 37 + seed * 1.7) + 0.6 * Math.sin(s * 43 - a * 29 + seed * 2.3);
@@ -506,6 +548,10 @@ function drawFins(w: Whale, pen: Pen, L: number, fog: number, sweepKnob: number)
   ty /= tl;
   const facing = Math.atan2(ty, tx);
   const root = halfWidth(FIN_AT) * 0.7 * L;
+  const C = pen.theme === "light" ? LIGHT_INKS : DARK_INKS;
+  const { finEdge, rim, barnacle, barnacleKind } = C;
+  // On paper the trailing edge is inked too (in the dark the pale fin needs no outline).
+  const trailRim = C === LIGHT_INKS ? 0.62 : 2;
   for (let side = -1; side <= 1; side += 2) {
     // Held swept back, sweeping slowly forward and back, each fin a little out of step.
     const sweep = sweepKnob * 0.26 * Math.sin(t * 0.45 + w.id * 1.9 + side * 0.5);
@@ -539,11 +585,13 @@ function drawFins(w: Whale, pen: Pen, L: number, fog: number, sweepKnob: number)
         const bump = q > 0.08 && q < 0.94 ? Math.max(0, Math.sin(q * Math.PI * 9)) : 0;
         const edge = c * (1 + 0.38 * bump);
         if (ad > edge) return false;
-        if (ad > c * 0.98) return ink(out, ...BARNACLE, INK_LIT, "o");
-        return ad > c * 0.45 || q > core ? ink(out, ...FIN_EDGE, INK_SCALE) : ink(out, ...FIN, INK_LIT, " ");
+        if (ad > c * 0.98) return ink(out, ...barnacle, barnacleKind, "o");
+        if (ad > c * (trailRim + 0.2)) return ink(out, ...rim, INK_SCALE);
+        return ad > c * 0.45 || q > core ? ink(out, ...finEdge, INK_SCALE) : ink(out, ...FIN, INK_LIT, " ");
       }
       if (ad > c * 0.85) return false;
-      return ad > c * 0.4 || q > core ? ink(out, ...FIN_EDGE, INK_SCALE) : ink(out, ...FIN, INK_LIT, " ");
+      if (ad > c * trailRim) return ink(out, ...rim, INK_SCALE);
+      return ad > c * 0.4 || q > core ? ink(out, ...finEdge, INK_SCALE) : ink(out, ...FIN, INK_LIT, " ");
     }, { fog });
   }
 }
@@ -569,6 +617,7 @@ function drawFlukes(w: Whale, pen: Pen, L: number, fog: number, lift: number, un
   p.id = w.id * 7;
   const HS = 0.165;
   const id = w.id;
+  const { flukeEdge, flukeEdgeKind, underside } = pen.theme === "light" ? LIGHT_INKS : DARK_INKS;
   pen.shape(p, HS + 0.03, (u, v) => {
     const av = Math.abs(v);
     if (av > HS || u > 0.055 || u < -0.1) return false;
@@ -584,9 +633,9 @@ function drawFlukes(w: Whale, pen: Pen, L: number, fog: number, lift: number, un
     if (lift > 0.35) {
       // Lifted for the dive: the pale underside with each whale's own dark markings.
       const mark = Math.sin(x * 9 + id) * Math.cos(du * 60 + id * 2.1) > 0.2 || du > half - 0.008;
-      return mark ? ink(out, ...UNDER_MARK, INK_DARK, "%#") : ink(out, ...UNDERSIDE, INK_SCALE);
+      return mark ? ink(out, ...UNDER_MARK, INK_DARK, "%#") : ink(out, ...underside, INK_SCALE);
     }
-    if (du < -half + 0.013 * chord + 0.004) return ink(out, ...FLUKE_EDGE, INK_SCALE);
+    if (du < -half + 0.013 * chord + 0.004) return ink(out, ...flukeEdge, flukeEdgeKind);
     return ink(out, ...FLUKE, INK_LIT, du > half * 0.55 ? "." : " ");
   }, { fog, light: 1 + 0.12 * und * up });
 }
@@ -624,6 +673,7 @@ function drawSpout(w: Whale, pen: Pen) {
   const ox = w.spoutX - Math.cos(w.spoutDir) * drift;
   const oy = w.spoutY - Math.sin(w.spoutDir) * drift;
   const P = 64;
+  const mistDot = pen.theme === "light" ? LIGHT_INKS.mist : MIST;
   for (let j = 0; j < P; j++) {
     const h1 = hash3(w.id, j, w.spouts);
     const h2 = hash3(w.id, j + 101, w.spouts);
@@ -649,7 +699,7 @@ function drawSpout(w: Whale, pen: Pen) {
       }
       pen.spot(x, y, glyph, mist, mistFill, w.depth);
     } else {
-      pen.dot(x, y, glyph, MIST, w.depth, Math.min(0.97, base + (0.97 - base) * (1 - dense) * 0.9));
+      pen.dot(x, y, glyph, mistDot, w.depth, Math.min(0.97, base + (0.97 - base) * (1 - dense) * 0.9));
     }
   }
 }

@@ -9,6 +9,8 @@
  * before calming down and rejoining the course.
  * The carapace is a wide rounded shell with a toothed front edge, a pale
  * centre and darker flecks, and two glossy black eyes on stalks at the front.
+ * On paper (the light theme) the pigments run deeper (brick shell, umber
+ * flecks, darker legs) so the crab doesn't wash out.
  */
 import { SHARED_TUNING, type Animal, type Creature } from "../flock";
 import { INK_DARK, INK_SCALE, ink, type RGB } from "../ink";
@@ -63,6 +65,20 @@ const CLAW: [number, number, number] = [214, 92, 56];
 const TIP: [number, number, number] = [60, 30, 30];
 const LEG: [number, number, number] = [186, 72, 44];
 
+/**
+ * On paper: the same crab in deeper, richer pigment, so it doesn't wash out: a brick-red shell
+ * with a warm coral centre, dark umber flecks and claw tips, and legs dark enough to read as lines.
+ */
+const PAPER = {
+  shell: [182, 58, 34] as RGB,
+  pale: [222, 112, 68] as RGB,
+  fleck: [96, 28, 20] as RGB,
+  claw: [196, 70, 38] as RGB,
+  tip: [46, 22, 20] as RGB,
+  leg: [136, 46, 28] as RGB,
+};
+const DARK = { shell: SHELL, pale: PALE, fleck: FLECK, claw: CLAW, tip: TIP, leg: LEG };
+
 /** Leg roots along each side of the shell (u), front to back. */
 const HIPS = [0.07, -0.01, -0.08, -0.14];
 
@@ -82,7 +98,7 @@ export const crabs: Animal<Crab> = {
   area: 70000,
   scale: 0.8,
   speed: 95,
-  trail: { light: [176, 146, 104], dark: [206, 178, 136] },
+  trail: { light: [150, 116, 78], dark: [206, 178, 136] },
 
   create: (c) => ({ ...c, running: true, until: 0, facing: Math.random() < 0.5 ? 1 : -1, gait: rand(0, TAU), alarm: 0, fleeDir: 0, fleeSpeed: 0, fleeFrom: 0 }),
 
@@ -122,6 +138,15 @@ export const crabs: Animal<Crab> = {
     c.alarm = Math.max(0, c.alarm - dt * 0.7);
   },
 
+  /**
+   * The pointer only leans on a crab mid-scuttle: a resting one stays put rather than sliding, and
+   * the burst-and-rest rhythm is its own. The body keeps facing across the way it goes.
+   */
+  nudge(c, ux, uy, weight, _flock, dt) {
+    if (!c.running) return;
+    c.vx += ux * weight * 1000 * dt;
+    c.vy += uy * weight * 1000 * dt;
+  },
   startle(c, dx, dy, strength, flock) {
     const k = flock.tuning as typeof DEFAULTS;
     if (k.scare <= 0) return;
@@ -140,6 +165,7 @@ export const crabs: Animal<Crab> = {
   draw(c, pen) {
     const S = c.span;
     const out = pen.ink;
+    const pal = pen.theme === "light" ? PAPER : DARK;
     const pose = { x: c.x, y: c.y, heading: c.heading, span: S, depth: c.depth, id: c.id };
     const at = { x: 0, y: 0 };
 
@@ -154,8 +180,8 @@ export const crabs: Animal<Crab> = {
         const kneeV = (0.36 - 0.03 * lift) * side;
         const tipU = hu + splay * 1.4 + reach;
         const tipV = (0.52 + 0.03 * Math.cos(ph) - 0.06 * lift) * side;
-        pen.lineBody(pose, hu, 0.22 * side, kneeU, kneeV, LEG);
-        pen.lineBody(pose, kneeU, kneeV, tipU, tipV, LEG);
+        pen.lineBody(pose, hu, 0.22 * side, kneeU, kneeV, pal.leg);
+        pen.lineBody(pose, kneeU, kneeV, tipU, tipV, pal.leg);
         // A footprint each time a foot comes down.
         if (lift < 0.05 && Math.cos(ph) > 0.9) {
           pen.toWorld(pose, tipU, tipV, at);
@@ -172,15 +198,15 @@ export const crabs: Animal<Crab> = {
       const sv = av / 0.27;
       const teeth = u > 0.06 ? 0.06 * (0.5 + 0.5 * Math.cos(sv * Math.PI * 7)) : 0;
       if (Math.pow(su, 2.2) + Math.pow(sv, 2.4) <= 1 - teeth) {
-        if (spotted(u, v, 0.05, 0.012, c.id)) return ink(out, ...FLECK, INK_DARK);
+        if (spotted(u, v, 0.05, 0.012, c.id)) return ink(out, ...pal.fleck, INK_DARK);
         // An H-shaped groove across the back.
-        if (Math.abs(av - 0.08) < 0.01 && u > -0.08 && u < 0.05) return ink(out, ...FLECK, INK_DARK, "|");
-        return inEllipse(u, av, 0.01, 0, 0.1, 0.13) ? ink(out, ...PALE) : ink(out, ...SHELL);
+        if (Math.abs(av - 0.08) < 0.01 && u > -0.08 && u < 0.05) return ink(out, ...pal.fleck, INK_DARK, "|");
+        return inEllipse(u, av, 0.01, 0, 0.1, 0.13) ? ink(out, ...pal.pale) : ink(out, ...pal.shell);
       }
       // Claws: an arm out to each side, then a pincer pointing forward and in.
       const armU = 0.26 + 0.07 * raise;
       const armV = 0.25 + 0.05 * raise;
-      if (toSegment(u, av, 0.12, 0.17, armU, armV) < 0.034) return ink(out, ...CLAW, INK_SCALE);
+      if (toSegment(u, av, 0.12, 0.17, armU, armV) < 0.034) return ink(out, ...pal.claw, INK_SCALE);
       const cu = 0.34 + 0.08 * raise;
       const cv = 0.19 + 0.04 * raise;
       const size = 1 + 0.15 * raise;
@@ -192,7 +218,7 @@ export const crabs: Animal<Crab> = {
         // The open jaw between the two fingers.
         const gap = 0.15 + 0.55 * raise;
         if (lx > 0.02 && Math.abs(ly) < gap * (lx - 0.02)) return false;
-        return lx > 0.06 ? ink(out, ...TIP, INK_DARK) : ink(out, ...CLAW, INK_SCALE);
+        return lx > 0.06 ? ink(out, ...pal.tip, INK_DARK) : ink(out, ...pal.claw, INK_SCALE);
       }
       return false;
     });

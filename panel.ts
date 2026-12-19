@@ -44,7 +44,33 @@ interface Toggle {
   set(v: boolean): void;
 }
 
-export type Control = Range | Toggle;
+/** One of a few options, as a row of small buttons. Not saved by the panel: set() keeps it. */
+interface Select {
+  kind: "select";
+  label: string;
+  hint?: string;
+  options: { value: string; label: string }[];
+  get(): string;
+  set(v: string): void;
+}
+
+/** A live value, e.g. the frame rate; mount() gets the element and keeps it up to date. */
+interface Readout {
+  kind: "readout";
+  label: string;
+  hint?: string;
+  mount(out: HTMLOutputElement): void;
+}
+
+/** A row of buttons that do something (export…); run() gets its button to show progress on. */
+interface Actions {
+  kind: "actions";
+  label: string;
+  hint?: string;
+  actions: { label: string; run(button: HTMLButtonElement): void; disabled?: boolean }[];
+}
+
+export type Control = Range | Toggle | Select | Readout | Actions;
 
 type Knobs = Record<string, number | boolean>;
 
@@ -89,6 +115,9 @@ function applyGlass(g: Glass) {
   document.querySelector("#liquid-glass feDisplacementMap")?.setAttribute("scale", String(g.refraction));
   document.querySelector("#liquid-glass feTurbulence")?.setAttribute("baseFrequency", `${g.ripple} ${g.ripple * 1.5}`);
 }
+
+/** For the ids that tie a row of option buttons to its name. */
+let selectIds = 0;
 
 const decimals = (step: number) => (step >= 1 ? 0 : Math.min(3, Math.ceil(-Math.log10(step))));
 
@@ -206,6 +235,62 @@ export function mountTweakPanel<T extends Knobs>(
     const section = el("section", "tweaks-group");
     section.append(el("h3", "", name));
     for (const c of controls) {
+      if (c.kind === "select") {
+        // A div, not a label: a label would forward clicks on its name to the first button.
+        const box = el("div", `tweaks-row select`);
+        box.setAttribute("role", "group");
+        const name = el("span", "tweaks-label", c.label);
+        name.id = `tweaks-select-${++selectIds}`;
+        box.setAttribute("aria-labelledby", name.id);
+        const seg = el("div", "tweaks-seg");
+        const buttons = c.options.map((o) => {
+          const b = el("button", "", o.label);
+          b.type = "button";
+          b.addEventListener("click", () => {
+            c.set(o.value);
+            refreshAll();
+          });
+          seg.append(b);
+          return b;
+        });
+        refreshers.push(() => {
+          const v = c.get();
+          c.options.forEach((o, i) => buttons[i].setAttribute("aria-pressed", String(o.value === v)));
+        });
+        for (const [type, fn] of [["pointerenter", () => showTip(box, c.hint)], ["pointerleave", hideTip], ["focusin", () => showTip(box, c.hint)], ["focusout", hideTip]] as const) {
+          box.addEventListener(type, fn);
+        }
+        box.append(name, seg);
+        section.append(box);
+        continue;
+      }
+      if (c.kind === "readout" || c.kind === "actions") {
+        // More than three buttons get a line of their own under the name.
+        const box = el("div", `tweaks-row ${c.kind}${c.kind === "actions" && c.actions.length > 3 ? " many" : ""}`);
+        box.addEventListener("pointerenter", () => showTip(box, c.hint));
+        box.addEventListener("pointerleave", hideTip);
+        box.append(el("span", "tweaks-label", c.label));
+        if (c.kind === "readout") {
+          const out = el("output", "tweaks-value");
+          out.setAttribute("aria-live", "off");
+          box.append(out);
+          c.mount(out);
+        } else {
+          const buttons = el("div", "tweaks-buttons");
+          for (const a of c.actions) {
+            const b = el("button", "tweaks-action", a.label);
+            b.type = "button";
+            b.disabled = a.disabled ?? false;
+            b.addEventListener("click", () => a.run(b));
+            b.addEventListener("focus", () => showTip(box, c.hint));
+            b.addEventListener("blur", hideTip);
+            buttons.append(b);
+          }
+          box.append(buttons);
+        }
+        section.append(box);
+        continue;
+      }
       const row = el("label", `tweaks-row ${c.kind}`);
       const label = el("span", "tweaks-label", c.label);
       row.addEventListener("pointerenter", () => showTip(row, c.hint));
@@ -333,6 +418,10 @@ export function mountTweakPanel<T extends Knobs>(
     sync() {
       refreshAll();
       save();
+    },
+    /** Let the sliders catch up with knobs changed from outside, without saving them. */
+    refresh() {
+      refreshAll();
     },
     /** Take the panel off the page, e.g. to mount another scene's. */
     destroy() {
