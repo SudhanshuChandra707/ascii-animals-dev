@@ -1,8 +1,11 @@
 export { ANIMAL_KEYS, ANIMALS, type AnimalKey } from "./animals";
-export { AnimalEngine } from "./engine";
-export { SHARED_CONTROLS, SHARED_TUNING, type Animal, type ControlGroup, type KnobSpec, type Tuning } from "./flock";
-export { AsciiRenderer, paintGrid, type Theme } from "./renderer";
+export { AnimalEngine, type EngineEvents, type EngineOptions, type EngineStats, type SceneAnimal } from "./engine";
+export { SHARED_CONTROLS, SHARED_TUNING, type Animal, type ControlGroup, type CursorMode, type KnobSpec, type Tuning } from "./flock";
+export { AsciiRenderer, paintGrid, type Overlay, type Theme } from "./renderer";
+export { SCENE_KEYS, SCENES, type Scene, type SceneKey, type SceneMember } from "./scenes";
+export { Weather, type WeatherKind } from "./weather";
+export { QUALITY_DEFAULTS, QualityGovernor, type QualityOptions } from "./quality";
 // For writing your own Animal definitions.
-export { Flock, type Creature, type SharedTuning, type WorldEvent } from "./flock";
+export { CURSOR_RADIUS, Flock, type Creature, type Cursor, type SharedTuning, type WorldEvent } from "./flock";
 export type { RGB } from "./ink";
 export type { Pen } from "./renderer";

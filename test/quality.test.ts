@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import { QualityGovernor } from "../src/quality";
+
+/** Feed `seconds` of frames at `fps` (sampled at 60 Hz) starting at `t`; returns the end time. */
+function run(q: QualityGovernor, t: number, seconds: number, fps: number, detail = 1.3, frameMs = 5) {
+  const end = t + seconds;
+  for (; t < end; t += 1 / 60) q.update(t, fps, frameMs, detail);
+  return end;
+}
+
+describe("auto quality", () => {
+  it("does nothing while off", () => {
+    const q = new QualityGovernor();
+    run(q, 0, 20, 20);
+    expect(q.detailCap).toBe(Infinity);
+    expect(q.density).toBe(1);
+  });
+
+  it("waits about two seconds of slow frames before cutting detail", () => {
+    const q = new QualityGovernor();
+    q.setEnabled(true);
+    const t = run(q, 0, 2.5, 30); // 1 s to settle, then 1.5 s slow: not yet
+    expect(q.detailCap).toBe(Infinity);
+    run(q, t, 1, 30);
+    expect(q.detailCap).toBeCloseTo(1.2);
+  });
+
+  it("ignores short dips", () => {
+    const q = new QualityGovernor();
+    q.setEnabled(true);
+    let t = 1.5;
+    for (let i = 0; i < 10; i++) {
+      t = run(q, t, 1.5, 30);
+      t = run(q, t, 0.3, 60);
+    }
+    expect(q.detailCap).toBe(Infinity);
+  });
+
+  it("cuts detail down to the floor, then density, and no further", () => {
+    const q = new QualityGovernor();
+    q.setEnabled(true);
+    run(q, 0, 200, 20);
+    expect(q.detailCap).toBeCloseTo(0.7);
+    expect(q.density).toBeCloseTo(0.5);
+  });
+
+  it("goes straight to density when detail is already below the floor", () => {
+    const q = new QualityGovernor();
+    q.setEnabled(true);
+    run(q, 0, 4, 30, 0.6);
+    expect(q.detailCap).toBe(Infinity);
+    expect(q.density).toBeCloseTo(0.9);
+  });
+
+  it("gives density back first, then detail, when there's headroom", () => {
+    const q = new QualityGovernor();
+    q.setEnabled(true);
+    let t = run(q, 0, 200, 20);
+    t = run(q, t, 4.5, 60);
+    expect(q.density).toBeCloseTo(0.6);
+    expect(q.detailCap).toBeCloseTo(0.7);
+    run(q, t, 300, 60);
+    expect(q.density).toBe(1);
+    expect(q.detailCap).toBe(Infinity);
+  });
+
+  it("doesn't restore while frames are expensive, even at full frame rate", () => {
+    const q = new QualityGovernor();
+    q.setEnabled(true);
+    let t = run(q, 0, 4, 30);
+    expect(q.detailCap).toBeCloseTo(1.2);
+    t = run(q, t, 30, 60, 1.3, 14);
+    expect(q.detailCap).toBeCloseTo(1.2);
+    run(q, t, 5, 60, 1.3, 4);
+    expect(q.detailCap).toBe(Infinity);
+  });
+
+  it("waits longer to restore after a restore was undone", () => {
+    const q = new QualityGovernor();
+    q.setEnabled(true);
+    let t = run(q, 0, 4, 30); // cut
+    t = run(q, t, 5, 60); // restore after ~3 s
+    expect(q.detailCap).toBe(Infinity);
+    t = run(q, t, 4, 30); // cut again: the restore was premature
+    expect(q.detailCap).toBeCloseTo(1.2);
+    t = run(q, t, 5, 60); // 3 s is no longer enough
+    expect(q.detailCap).toBeCloseTo(1.2);
+    run(q, t, 4, 60);
+    expect(q.detailCap).toBe(Infinity);
+  });
+
+  it("never fights a manual change", () => {
+    const q = new QualityGovernor();
+    q.setEnabled(true);
+    let t = run(q, 0, 10, 30);
+    expect(q.detailCap).toBeLessThan(1.3);
+    q.manual("detail");
+    expect(q.detailCap).toBe(Infinity);
+    t = run(q, t, 100, 20);
+    expect(q.detailCap).toBe(Infinity); // detail is the user's now
+    expect(q.density).toBeCloseTo(0.5); // density is still fair game
+    q.manual("density");
+    expect(q.density).toBe(1);
+    run(q, t, 100, 20);
+    expect(q.density).toBe(1);
+    expect(q.detailCap).toBe(Infinity);
+  });
+
+  it("switching off gives everything back and switching on forgets the pins", () => {
+    const q = new QualityGovernor();
+    q.setEnabled(true);
+    run(q, 0, 200, 20);
+    q.manual("detail");
+    q.setEnabled(false);
+    expect(q.detailCap).toBe(Infinity);
+    expect(q.density).toBe(1);
+    q.setEnabled(true);
+    run(q, 0, 4, 30);
+    expect(q.detailCap).toBeCloseTo(1.2);
+  });
+});
