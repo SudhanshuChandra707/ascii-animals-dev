@@ -12,3 +12,4 @@ export { fitToSlider, knobsOf, PRESET_KEYS, PRESETS, presetTuning, randomTuning,
 export { CURSOR_RADIUS, Flock, type Creature, type Cursor, type SharedTuning, type WorldEvent } from "./flock";
 export type { RGB } from "./ink";
 export type { Pen } from "./renderer";
+export { SOUND_ANIMALS, Soundscape, type SoundAnimalInfo, type SoundAnimalKey, type SoundscapeOptions } from "./sound";

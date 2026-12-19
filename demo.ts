@@ -13,6 +13,7 @@ import {
   PRESETS,
   presetTuning,
   randomTuning,
+  Soundscape,
   type AnimalKey,
   type CursorMode,
   type PresetKey,
@@ -91,6 +92,7 @@ interface Prefs {
   autoQuality: boolean;
   /** Cap the frame rate at 30: always, only on a low battery that isn't charging, or never. */
   batterySaver: BatterySaver;
+  volume: number;
 }
 
 type BatterySaver = "off" | "low" | "on";
@@ -98,7 +100,7 @@ const SAVERS: BatterySaver[] = ["off", "low", "on"];
 /** The frame rate the battery saver caps it at. */
 const SAVER_FPS = 30;
 
-const PREF_DEFAULTS: Prefs = { cursor: "off", cursorStrength: 1, weather: "clear", autoQuality: false, batterySaver: "off" };
+const PREF_DEFAULTS: Prefs = { cursor: "off", cursorStrength: 1, weather: "clear", autoQuality: false, batterySaver: "off", volume: 0.6 };
 const CURSOR_MODES: CursorMode[] = ["off", "follow", "avoid"];
 const WEATHERS: WeatherKind[] = ["clear", "rain", "snow"];
 
@@ -116,6 +118,7 @@ function loadPrefs(): Prefs {
     weather: WEATHERS.includes(raw.weather as WeatherKind) ? (raw.weather as WeatherKind) : PREF_DEFAULTS.weather,
     autoQuality: typeof raw.autoQuality === "boolean" ? raw.autoQuality : PREF_DEFAULTS.autoQuality,
     batterySaver: SAVERS.includes(raw.batterySaver as BatterySaver) ? (raw.batterySaver as BatterySaver) : PREF_DEFAULTS.batterySaver,
+    volume: num(raw.volume, 0, 1, PREF_DEFAULTS.volume),
   };
 }
 
@@ -169,6 +172,8 @@ const engine = new AnimalEngine(canvas, {
 // For poking at it from the console.
 (window as unknown as { engine: AnimalEngine }).engine = engine;
 
+const sound = new Soundscape({ volume: prefs.volume });
+sound.setAnimals(animalsOf(pick));
 
 // ── tweak panel: the scene's settings, then one animal's knobs (Movement, its own, Look) ──
 
@@ -399,6 +404,18 @@ function sceneControls(): [string, Control[]][] {
         },
       ],
     },
+    {
+      kind: "range",
+      label: "Volume",
+      hint: "How loud the sound is, once it's on (the speaker button, top left).",
+      min: 0, max: 1, step: 0.01, def: PREF_DEFAULTS.volume,
+      get: () => prefs.volume,
+      set: (v) => {
+        prefs.volume = v;
+        sound.setVolume(v);
+        savePrefs();
+      },
+    },
   );
   const performance: Control[] = [
     {
@@ -571,13 +588,15 @@ mountChoices(
     tweaking = animals[0];
     for (const [i, key] of animals.entries()) if (i > 0) applySaved(key, false);
     remount();
+    sound.setAnimals(animals);
     write("animal", pick);
   },
 );
 
-// ── quick switch, top left: the theme ──
+// ── quick switches, top left: theme and sound ──
 
 const themeButton = document.querySelector<HTMLButtonElement>(".quick .theme")!;
+const soundButton = document.querySelector<HTMLButtonElement>(".quick .sound")!;
 
 /** Pick a theme (null: follow the system); remembered unless it came from ?theme=. */
 function setTheme(choice: ThemeChoice | null, remember = true) {
@@ -634,6 +653,24 @@ getBattery?.call(navigator).then(
   },
 );
 applySaver();
+
+// No Web Audio: no sound button.
+if (!sound.supported) soundButton.hidden = true;
+function showSound() {
+  soundButton.setAttribute("aria-pressed", String(sound.enabled));
+  soundButton.title = sound.enabled ? "Sound off" : "Sound on";
+}
+soundButton.addEventListener("click", () => {
+  // Starting audio needs a click like this one.
+  sound.setEnabled(!sound.enabled);
+  showSound();
+});
+showSound();
+
+// A click on the scene startles the animals; with sound on, it makes a soft sound there too.
+canvas.addEventListener("pointerdown", (e) => {
+  if (sound.enabled) sound.poke(1, (e.clientX / window.innerWidth) * 2 - 1);
+});
 
 mountComposer();
 mountGreeting();

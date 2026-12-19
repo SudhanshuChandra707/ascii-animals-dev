@@ -40,7 +40,8 @@ Everywhere:
 - **click** to startle the ones nearby (each animal reacts its own way)
 - the last animal or scene picked is remembered between visits
 - top left: switch between the **light and dark theme** (it follows the system until you pick one,
-  then remembers)
+  then remembers), and turn **sound** on: a gentle synthesised ambience for whatever is on screen,
+  and a soft sound where you click
 - a liquid-glass chat input in the middle with a greeting by the time of day ("Still up?" after
   10pm; click it to add your name) above it, then "Ask anything...", "Add tabs or files", voice and
   send (UI only: Enter fires a `chat:submit` event on the form with `{ text }`); the refraction uses
@@ -51,7 +52,7 @@ Everywhere:
     every animal on screen
   - the scene's settings: the pointer (animals follow it or shy away from it), weather (rain or
     snow, falling under the animals) and theme (Auto follows the system, **Clock** is paper by day
-    and ink at night); in a scene, which animal to tweak
+    and ink at night) and sound volume; in a scene, which animal to tweak
   - **Copy link** shares the view: the animal or scene, its tweaks, weather and pointer go in the
     URL (`?scene=pond&weather=rain&t=koi.speed:2,frogs.hop:1.25`). Whoever opens it sees it as you
     do, without it replacing their own saved tweaks
@@ -86,7 +87,7 @@ startle, **space** pause, **q** quit. Piped into a file, or with `--once`, it pr
 ## Using it
 
 ```ts
-import { AnimalEngine, SCENES } from "ascii-animals";
+import { AnimalEngine, SCENES, Soundscape } from "ascii-animals";
 
 const engine = new AnimalEngine(canvas, { animal: "jellyfish", theme: "dark", tuning: { speed: 1.4 } });
 engine.setAnimal("cranes");
@@ -112,6 +113,12 @@ await engine.recordGif(3, { fps: 12, width: 640 }); // a looping GIF Blob, in an
 if (AnimalEngine.canRecord) await engine.record(5); // WebM Blob
 
 engine.destroy(); // removes every listener
+
+// Sound: off until enabled, which has to happen in a click or key handler.
+const sound = new Soundscape({ volume: 0.6 });
+sound.setAnimals(["koi", "frogs"]);
+button.onclick = () => sound.setEnabled(!sound.enabled);
+canvas.addEventListener("pointerdown", (e) => sound.poke(1, (e.clientX / innerWidth) * 2 - 1));
 ```
 
 Everything new is off by default: without these calls the engine looks and behaves as before.
@@ -140,6 +147,7 @@ A React component is in `ascii-animals/react`: `<AsciiAnimals animal="koi" theme
   `src/presets.ts` (presets and Dice), `src/gif.ts` (a GIF encoder: LZW, one palette for the
   whole animation, frames cropped to what changed)
 - `src/terminal.ts` and `src/cli.ts`: the terminal version (`ascii-animals` on the command line)
+- `src/sound.ts`: the soundscape (Web Audio, every sound synthesised, off until you turn it on)
 - `share.ts`: the demo's share links
 
 ## Publishing to Pocket Studio
