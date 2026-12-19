@@ -265,7 +265,8 @@ export function mountTweakPanel<T extends Knobs>(
         continue;
       }
       if (c.kind === "readout" || c.kind === "actions") {
-        const box = el("div", `tweaks-row ${c.kind}`);
+        // More than three buttons get a line of their own under the name.
+        const box = el("div", `tweaks-row ${c.kind}${c.kind === "actions" && c.actions.length > 3 ? " many" : ""}`);
         box.addEventListener("pointerenter", () => showTip(box, c.hint));
         box.addEventListener("pointerleave", hideTip);
         box.append(el("span", "tweaks-label", c.label));
@@ -417,6 +418,10 @@ export function mountTweakPanel<T extends Knobs>(
     sync() {
       refreshAll();
       save();
+    },
+    /** Let the sliders catch up with knobs changed from outside, without saving them. */
+    refresh() {
+      refreshAll();
     },
     /** Take the panel off the page, e.g. to mount another scene's. */
     destroy() {

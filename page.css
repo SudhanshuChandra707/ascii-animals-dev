@@ -716,6 +716,8 @@ svg { display: block; }
 .tweaks-seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent-edge); }
 .tweaks-seg button:focus-visible, .tweaks-buttons button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .tweaks-buttons { display: inline-flex; gap: 4px; }
+.tweaks-buttons .tweaks-action { white-space: nowrap; }
+.tweaks-row.actions.many .tweaks-buttons { grid-column: 1 / -1; margin-top: 6px; }
 .tweaks-buttons .tweaks-action:hover:not(:disabled) { background: var(--chip-hover); color: var(--text); }
 .tweaks-buttons .tweaks-action:disabled { opacity: 0.45; cursor: default; }
 .tweaks-row.readout .tweaks-value { font-variant-numeric: tabular-nums; }

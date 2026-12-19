@@ -1,4 +1,5 @@
 import { mountTweakPanel, type Control, type ControlKit } from "./panel";
+import { decodeView, encodeView, type SharedView } from "./share";
 import {
   ANIMAL_KEYS,
   ANIMALS,
@@ -6,8 +7,15 @@ import {
   SCENE_KEYS,
   SCENES,
   SHARED_CONTROLS,
+  fitToSlider,
+  knobsOf,
+  PRESET_KEYS,
+  PRESETS,
+  presetTuning,
+  randomTuning,
   type AnimalKey,
   type CursorMode,
+  type PresetKey,
   type KnobSpec,
   type SceneKey,
   type Theme,
@@ -69,6 +77,11 @@ let pick: Pick =
   : "butterflies";
 const count = Number(params.get("count")) || undefined;
 
+// A shared link (see share.ts) carries the view's tweaks, weather and pointer as well. They're
+// shown for this visit; nothing is saved over your own until you change something.
+const defaultsOf = (key: string) => (isAnimal(key) ? ANIMALS[key].defaults : undefined);
+const shared = decodeView(location.search, defaultsOf);
+
 // ── settings that aren't an animal's knobs ──
 
 interface Prefs {
@@ -99,6 +112,8 @@ function loadPrefs(): Prefs {
 }
 
 const prefs = loadPrefs();
+if (shared?.cursor) prefs.cursor = shared.cursor;
+if (shared?.cursorStrength !== undefined) prefs.cursorStrength = shared.cursorStrength;
 const savePrefs = () => {
   const out: Partial<Prefs> = {};
   for (const key of Object.keys(PREF_DEFAULTS) as (keyof Prefs)[]) {
@@ -176,6 +191,90 @@ function applySaved(key: AnimalKey, lead: boolean) {
   }
 }
 
+/** Save an animal's knobs as the panel would (keeping its saved glass settings). */
+function persist(key: AnimalKey) {
+  if (key === tweaking) return tweaks.sync();
+  const defaults = ANIMALS[key].defaults;
+  const tuning = engine.tuningOf(key)!;
+  let saved: Record<string, unknown> = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(storageKey(key)) ?? "{}");
+  } catch {
+    // Unreadable: start afresh.
+  }
+  const changed: Record<string, number | boolean> = {};
+  for (const k of Object.keys(defaults)) if (tuning[k] !== defaults[k]) changed[k] = tuning[k];
+  try {
+    localStorage.setItem(storageKey(key), JSON.stringify({ ...saved, tuning: changed }));
+  } catch {
+    // Storage unavailable: it lasts for this visit.
+  }
+}
+
+/** Put every animal on screen back to its defaults (but the picture's detail and grid). */
+function resetKnobs(key: AnimalKey) {
+  const defaults = ANIMALS[key].defaults;
+  const tuning = engine.tuningOf(key)!;
+  for (const k of Object.keys(defaults)) {
+    if (!PICTURE_KNOBS.has(k) && tuning[k] !== defaults[k]) engine.set(k, defaults[k], key);
+  }
+}
+
+/** A preset (or a random variation) for every animal on screen, from its defaults; saved. */
+function applyPreset(preset: PresetKey | "random") {
+  for (const key of animalsOf(pick)) {
+    const animal = ANIMALS[key];
+    resetKnobs(key);
+    const values = preset === "random" ? randomTuning(animal) : presetTuning(animal, preset);
+    for (const [k, v] of Object.entries(values)) if (v !== undefined) engine.set(k, v, key);
+  }
+  for (const key of animalsOf(pick)) if (key !== tweaking) persist(key);
+  persist(tweaking);
+}
+
+/** Show a shared link's tweaks: each animal from its defaults, then the link's values (in range). */
+function applyShared(view: SharedView) {
+  animalsOf(pick).forEach((key, i) => {
+    const own = view.tweaks[key];
+    if (!own) return;
+    resetKnobs(key);
+    const knobs = knobsOf(ANIMALS[key]);
+    for (const [k, v] of Object.entries(own)) {
+      if (i > 0 && PICTURE_KNOBS.has(k)) continue;
+      const spec = knobs.get(k);
+      if (!spec) continue;
+      if (typeof v === "number" && !("toggle" in spec)) engine.set(k, fitToSlider(v, spec), key);
+      else if (typeof v === "boolean" && "toggle" in spec) engine.set(k, v, key);
+    }
+  });
+  tweaks.refresh();
+}
+
+/** This view as a link: what's on screen, its tweaks, weather and pointer. */
+function shareLink() {
+  const animals = animalsOf(pick);
+  const view: SharedView = {
+    pick,
+    tweaks: {},
+    weather: engine.weatherKind,
+    cursor: engine.cursor.mode,
+    cursorStrength: engine.cursor.strength,
+  };
+  animals.forEach((key, i) => {
+    const tuning = { ...engine.tuningOf(key)! };
+    if (i > 0) for (const k of PICTURE_KNOBS) delete tuning[k];
+    view.tweaks[key] = tuning;
+  });
+  return `${location.origin}${location.pathname}?${encodeView(view, defaultsOf)}`;
+}
+
+/** Show `text` on a button for a moment. */
+function flash(button: HTMLButtonElement, text: string) {
+  const label = button.dataset.label ?? (button.dataset.label = button.textContent ?? "");
+  button.textContent = text;
+  setTimeout(() => (button.textContent = label), 1400);
+}
+
 function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -191,7 +290,17 @@ let unsubscribe: (() => void)[] = [];
 function sceneControls(): [string, Control[]][] {
   const animals = animalsOf(pick);
   const fileName = () => `ascii-${sceneOf(pick) ?? pick}`;
-  const scene: Control[] = [];
+  const scene: Control[] = [
+    {
+      kind: "actions",
+      label: "Presets",
+      hint: "Start every animal on screen from a preset: Calm (fewer, slower, gentler), Swarm (many more, packed closer), Slow-mo (a third of the speed, wings and all), or a random variation (Dice). Detail and grid stay as they are.",
+      actions: [
+        ...PRESET_KEYS.map((key) => ({ label: PRESETS[key].label, run: () => applyPreset(key) })),
+        { label: "Dice", run: () => applyPreset("random") },
+      ],
+    },
+  ];
   if (animals.length > 1) {
     scene.push({
       kind: "select",
@@ -251,6 +360,26 @@ function sceneControls(): [string, Control[]][] {
       options: [{ value: "auto", label: "Auto" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }],
       get: () => themeChoice ?? "auto",
       set: (v) => setTheme(asTheme(v)),
+    },
+    {
+      kind: "actions",
+      label: "Share",
+      hint: "Copy a link to this view: the animal or scene, its tweaks, weather and pointer. Whoever opens it sees it as you do, without it replacing their own saved tweaks.",
+      actions: [
+        {
+          label: "Copy link",
+          run: (button) => {
+            const url = shareLink();
+            navigator.clipboard.writeText(url).then(
+              () => flash(button, "Copied"),
+              () => {
+                console.log(url);
+                flash(button, "In console");
+              },
+            );
+          },
+        },
+      ],
     },
   );
   const performance: Control[] = [
@@ -345,6 +474,7 @@ const mountTweaks = () => {
 
 for (const [i, key] of animalsOf(pick).entries()) if (key !== tweaking) applySaved(key, i === 0);
 let tweaks = mountTweaks();
+if (shared && Object.keys(shared.tweaks).length) applyShared(shared);
 
 function remount() {
   for (const stop of unsubscribe) stop();

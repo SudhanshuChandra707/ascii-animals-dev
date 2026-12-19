@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "test", "compare.ts", "demo.ts", "panel.ts", "ui.ts", "vite.lib.config.ts", "vitest.config.ts"]
+  "include": ["src", "test", "compare.ts", "demo.ts", "panel.ts", "share.ts", "ui.ts", "vite.lib.config.ts", "vitest.config.ts"]
 }

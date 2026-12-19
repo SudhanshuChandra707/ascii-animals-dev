@@ -6,6 +6,7 @@ export { TerminalRenderer, TerminalScene, type ColorMode, type TerminalPick } fr
 export { SCENE_KEYS, SCENES, type Scene, type SceneKey, type SceneMember } from "./scenes";
 export { Weather, type WeatherKind } from "./weather";
 export { QUALITY_DEFAULTS, QualityGovernor, type QualityOptions } from "./quality";
+export { fitToSlider, knobsOf, PRESET_KEYS, PRESETS, presetTuning, randomTuning, type Preset, type PresetKey } from "./presets";
 // For writing your own Animal definitions.
 export { CURSOR_RADIUS, Flock, type Creature, type Cursor, type SharedTuning, type WorldEvent } from "./flock";
 export type { RGB } from "./ink";
