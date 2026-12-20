@@ -55,6 +55,8 @@
     "build:wallpaper": "vite build -c vite.wallpaper.config.ts --logLevel warn && node scripts/inline-wallpaper.mjs && node scripts/wallpaper-engine.mjs",
     "build:wallpaper-engine": "npm run build:wallpaper",
     "wallpaper:preview": "node scripts/wallpaper-preview.mjs",
+    "native": "npm run build:wallpaper && dotnet run --project native/AsciiZoo",
+    "build:native": "npm run build:wallpaper && dotnet publish native/AsciiZoo -p:PublishProfile=win-x64",
     "build:phone": "vite build -c vite.phone.config.ts --logLevel warn",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

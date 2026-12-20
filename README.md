@@ -133,6 +133,15 @@ It fires `asciizoo:ready` on `window` once set up; in WebView2 it also posts
 through `chrome.webview`, and takes `{ type: "asciizoo:apply", settings }` and `{ type: "asciizoo:next" }`
 messages. Sound starts as soon as the host allows audio, otherwise at the first click or key.
 
+### As a Windows app
+
+`native/` is a small Windows app (.NET 8 and WebView2) that shows the animals in a window with every
+option in a sidebar: what to show, theme, weather, mood, detail, movement, frame cap, sound, and
+PNG/GIF/ASCII export. Changes apply live and are remembered. `npm run native` builds the wallpaper page
+and runs it; `npm run build:native` makes a single `native/publish/AsciiZoo.exe`, which needs the
+WebView2 Runtime and the .NET 8 Desktop Runtime. Ctrl+B toggles the sidebar and F11 goes full screen.
+See [native/README.md](native/README.md).
+
 ### On a phone
 
 `phone/` is a small app for phones and tablets: the animals full screen as a living wallpaper.
@@ -229,6 +238,8 @@ A React component is in `ascii-zoo/react`: `<AsciiAnimals animal="koi" theme="da
 - `wallpaper.html` and `wallpaper.ts`: the desktop wallpaper (`npm run build:wallpaper`);
   `wallpaper/settings.ts` (its settings, pure) and `wallpaper/project.ts` (the Wallpaper Engine project)
 - `phone/`: the phone app (`npm run phone`, `npm run build:phone`)
+- `native/`: the Windows app (.NET 8 WPF + WebView2), which drives the wallpaper page through
+  `window.asciiZoo` (`npm run native`, `npm run build:native`)
 
 ## Publishing to Pocket Studio
 
