@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ascii-zoo stub</title>
+<!--
+  Test stub for the native (WPF/WebView2) host. It stands in for the real
+  ascii-zoo wallpaper page and implements the window.asciiZoo API (version 1)
+  so the host's sidebar can be exercised before the real page supports it.
+  Self-contained: no external resources, no build step.
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #06070c; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #log {
+    position: fixed; right: 10px; bottom: 10px; max-width: 46vw; padding: 6px 9px;
+    font: 11px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all;
+    color: #e8e8e8; background: rgba(0, 0, 0, 0.62); border-radius: 6px; pointer-events: none;
+  }
+  #log:empty { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="log"></div>
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------
+// Choices: mirror phone/settings.ts, phone/phone.ts, src/scenes.ts, src/animals.
+// ---------------------------------------------------------------------------
+const SCENES = { pond: "Pond", night: "Night", sky: "Sky", sea: "Sea", shore: "Shore", garden: "Garden" };
+const SCENE_MEMBERS = {
+  pond: ["koi", "frogs", "dragonflies"], night: ["fireflies", "bats"], sky: ["cranes", "starlings"],
+  sea: ["jellyfish", "whales", "minnows"], shore: ["crabs", "penguins"], garden: ["butterflies", "snails"],
+};
+const ANIMALS = {
+  butterflies: "Butterfly", koi: "Koi", jellyfish: "Jellyfish", dragonflies: "Dragonfly", frogs: "Frog",
+  cranes: "Crane", crabs: "Crab", fireflies: "Firefly", bats: "Bat", minnows: "Minnow", whales: "Whale",
+  snails: "Snail", penguins: "Penguin", starlings: "Starling",
+};
+// A stand-in glyph per animal: just enough to tell shows apart.
+const GLYPHS = {
+  butterflies: ["}{", "><"], koi: ["<><", "><>"], jellyfish: ["(@)", "{@}"], dragonflies: ["-|-", "=+="],
+  frogs: ["@..@"], cranes: ["~v~", "^v^"], crabs: ["(\\/)", "V(..)V"], fireflies: ["*", "."], bats: ["^o^", "/^v^\\"],
+  minnows: ["<>", "><"], whales: ["<___><", "~~~"], snails: ["@_", "_@"], penguins: ["(o>", "<o)"], starlings: ["v", "^"],
+};
+const SCENE_KEYS = Object.keys(SCENES), ANIMAL_KEYS = Object.keys(ANIMALS);
+
+const SHOWS = [
+  { value: "cycle:scenes", label: "Cycle scenes", group: "cycle" },
+  { value: "cycle:animals", label: "Cycle animals", group: "cycle" },
+  { value: "cycle:all", label: "Cycle everything", group: "cycle" },
+  ...SCENE_KEYS.map((k) => ({ value: "scene:" + k, label: SCENES[k], group: "scene" })),
+  ...ANIMAL_KEYS.map((k) => ({ value: k, label: ANIMALS[k], group: "animal" })),
+];
+const list = (pairs) => pairs.map(([value, label]) => ({ value, label }));
+const THEMES = list([["clock", "Day & night"], ["auto", "System"], ["light", "Light"], ["dark", "Dark"]]);
+const WEATHERS = list([["clear", "Clear"], ["rain", "Rain"], ["snow", "Snow"], ["mix", "Now and then"]]);
+const MOODS = list([["normal", "Normal"], ["calm", "Calm"], ["swarm", "Swarm"], ["slowmo", "Slow-mo"], ["dice", "Surprise me"]]);
+const POINTERS = list([["off", "Ignore it"], ["follow", "They follow"], ["avoid", "They shy away"]]);
+const GLYPH_MODES = list([["auto", "Auto"], ["text", "Text"], ["atlas", "Atlas"]]);
+const RENDERERS = list([["canvas", "Canvas"], ["webgl", "WebGL (GPU)"]]);
+const CYCLE_CHOICES = [0, 1, 5, 10, 30, 60];
+const FPS_CHOICES = [15, 30, 60, 0];
+const LIMITS = { density: [0.3, 3], speed: [0.3, 2.5], size: [0.5, 2], detail: [0.7, 1.8], volume: [0, 1] };
+const DEFAULTS = {
+  show: "cycle:scenes", cycle: 10, theme: "clock", weather: "clear", mood: "normal",
+  density: 1, speed: 1, size: 1, detail: 1.1, fps: 30, pointer: "off", glyphs: "auto",
+  renderer: "canvas", sound: false, volume: 0.5,
+};
+const ENUMS = { theme: THEMES, weather: WEATHERS, mood: MOODS, pointer: POINTERS, glyphs: GLYPH_MODES, renderer: RENDERERS };
+const RENDERER_KEY = "asciizoo-stub:renderer";
+
+// ---------------------------------------------------------------------------
+// State. Everything starts from defaults except the renderer, which survives
+// the reload that changing it causes.
+// ---------------------------------------------------------------------------
+let settings = { ...DEFAULTS };
+try {
+  const r = localStorage.getItem(RENDERER_KEY);
+  if (RENDERERS.some((o) => o.value === r)) settings.renderer = r;
+} catch { /* storage blocked: keep the default */ }
+
+const listeners = new Set();
+const stubLog = (window.__stubLog = []);
+let showList = [], showAt = 0, cycleTimer = 0, diceRoll = { hue: 0, speed: 1, count: 1 };
+
+const post = (msg) => { try { window.chrome?.webview?.postMessage(msg); } catch (e) { console.warn("[stub] postMessage failed", e); } };
+const showLabel = (v) => (SHOWS.find((s) => s.value === v) || { label: v }).label;
+
+/** The picks a show runs through: one entry for a single scene or animal. */
+function showsFor(show) {
+  const scenes = SCENE_KEYS.map((k) => "scene:" + k);
+  if (show === "cycle:scenes") return scenes;
+  if (show === "cycle:animals") return [...ANIMAL_KEYS];
+  if (show === "cycle:all") return [...scenes, ...ANIMAL_KEYS];
+  return [show];
+}
+const animalsOf = (pick) => (pick.startsWith("scene:") ? SCENE_MEMBERS[pick.slice(6)] : [pick]);
+
+/** Validate one value; returns undefined when it should be ignored. */
+function validate(key, v) {
+  if (key === "show") return typeof v === "string" && SHOWS.some((s) => s.value === v) ? v : undefined;
+  if (key === "cycle") return CYCLE_CHOICES.includes(v) ? v : undefined;
+  if (key === "fps") return FPS_CHOICES.includes(v) ? v : undefined;
+  if (key === "sound") return typeof v === "boolean" ? v : undefined;
+  if (key in LIMITS) {
+    if (typeof v !== "number" || !Number.isFinite(v)) return undefined;
+    const [lo, hi] = LIMITS[key];
+    return Math.min(hi, Math.max(lo, v));
+  }
+  if (key in ENUMS) return typeof v === "string" && ENUMS[key].some((o) => o.value === v) ? v : undefined;
+  return undefined; // unknown key
+}
+
+function apply(partial) {
+  console.log("[stub] apply", JSON.stringify(partial));
+  stubLog.push({ t: Date.now(), partial });
+  logLine("apply " + JSON.stringify(partial));
+  if (!partial || typeof partial !== "object") return { ...settings };
+
+  const before = settings, next = { ...settings };
+  for (const key of Object.keys(partial)) {
+    if (!(key in DEFAULTS)) continue;
+    const v = validate(key, partial[key]);
+    if (v !== undefined) next[key] = v;
+  }
+  settings = next;
+  const changed = Object.keys(DEFAULTS).filter((k) => before[k] !== next[k]);
+  const reroll = partial.mood === "dice"; // "Surprise me" again is a new roll
+
+  if (changed.includes("show")) setShow();
+  if (changed.includes("cycle")) restartCycle();
+  if (changed.includes("density") || changed.includes("detail") || changed.includes("mood") || reroll) {
+    if (next.mood === "dice") rollDice();
+    reseed();
+  }
+  if (changed.length || reroll) notify();
+  if (changed.includes("renderer")) {
+    try { localStorage.setItem(RENDERER_KEY, next.renderer); } catch { /* ignore */ }
+    logLine("renderer → " + next.renderer + ", reloading…");
+    setTimeout(() => location.reload(), 300);
+  }
+  return { ...settings };
+}
+
+function notify() {
+  const copy = { ...settings };
+  for (const fn of listeners) { try { fn({ ...copy }); } catch (e) { console.error(e); } }
+  post({ type: "asciizoo:settings", settings: copy });
+}
+
+function setShow() {
+  showList = showsFor(settings.show);
+  showAt = 0;
+  reseed();
+  restartCycle();
+}
+function next() {
+  if (showList.length < 2) return;
+  showAt = (showAt + 1) % showList.length;
+  reseed();
+  restartCycle();
+}
+function restartCycle() {
+  clearTimeout(cycleTimer);
+  if (settings.cycle > 0 && showList.length > 1) cycleTimer = setTimeout(next, settings.cycle * 60000);
+}
+function rollDice() {
+  diceRoll = { hue: Math.floor(Math.random() * 360), speed: 0.5 + Math.random() * 1.5, count: 0.6 + Math.random() * 1.2 };
+}
+
+// ---------------------------------------------------------------------------
+// On-screen log: the last 8 apply() calls, so a screenshot shows them.
+// ---------------------------------------------------------------------------
+const logBox = document.getElementById("log"), logLines = [];
+function logLine(text) {
+  const d = new Date(), hh = (n) => String(n).padStart(2, "0");
+  logLines.push(`${hh(d.getHours())}:${hh(d.getMinutes())}:${hh(d.getSeconds())} ${text}`);
+  while (logLines.length > 8) logLines.shift();
+  logBox.textContent = logLines.join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// Drawing: drifting ASCII critters plus rain/snow, all in CSS pixels.
+// ---------------------------------------------------------------------------
+const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+let W = 0, H = 0, critters = [], drops = [], pointer = null;
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  reseed();
+}
+const moodSpeed = () => ({ calm: 0.6, slowmo: 0.35, swarm: 1.2, dice: diceRoll.speed }[settings.mood] || 1);
+const moodCount = () => ({ swarm: 1.8, calm: 0.7, dice: diceRoll.count }[settings.mood] || 1);
+
+/** Rebuild the critters for the current pick, density and detail. */
+function reseed() {
+  const kinds = animalsOf(showList[showAt] || "koi");
+  const n = Math.round(Math.max(4, (W * H) / 26000) * settings.density * moodCount() * (settings.detail / 1.1));
+  critters = Array.from({ length: Math.min(n, 1500) }, (_, i) => {
+    const kind = kinds[i % kinds.length], a = Math.random() * Math.PI * 2, v = 20 + Math.random() * 40;
+    return { kind, x: Math.random() * W, y: Math.random() * H, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.4, phase: Math.random() * 6 };
+  });
+  drops = Array.from({ length: Math.round((W * H) / 9000) }, () => ({ x: Math.random() * W, y: Math.random() * H }));
+}
+
+/** Resolved light/dark for the theme setting. */
+function isDark() {
+  if (settings.theme === "dark") return true;
+  if (settings.theme === "light") return false;
+  if (settings.theme === "auto") return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const h = new Date().getHours();
+  return h < 7 || h >= 19;
+}
+function palette() {
+  const dark = isDark(), hue = settings.mood === "dice" ? diceRoll.hue : dark ? 200 : 20;
+  return {
+    bg: dark ? "#06070c" : "#f6f3ec", ink: dark ? "#e6e8f0" : "#1c1a17",
+    accent: `hsl(${hue} 70% ${dark ? 65 : 38}%)`, weather: dark ? "#7f8fb0" : "#7c8794",
+  };
+}
+/** Is it raining/snowing right now? "mix" comes and goes every 20 s. */
+function weatherNow(t) {
+  if (settings.weather === "mix") return Math.floor(t / 20000) % 3 === 0 ? "clear" : Math.floor(t / 20000) % 3 === 1 ? "rain" : "snow";
+  return settings.weather;
+}
+
+function step(dt, t) {
+  const sp = settings.speed * moodSpeed();
+  for (const c of critters) {
+    if (pointer && settings.pointer !== "off") {
+      const dx = pointer.x - c.x, dy = pointer.y - c.y, d = Math.hypot(dx, dy) || 1;
+      if (d < 180) {
+        const pull = (settings.pointer === "follow" ? 1 : -2.5) * 120 * (1 - d / 180);
+        c.vx += (dx / d) * pull * dt; c.vy += (dy / d) * pull * dt;
+      }
+    }
+    const v = Math.hypot(c.vx, c.vy), max = 90;
+    if (v > max) { c.vx *= max / v; c.vy *= max / v; }
+    c.x += c.vx * sp * dt; c.y += (c.vy + Math.sin(t / 700 + c.phase) * 6) * sp * dt;
+    c.x = (c.x + W + 60) % (W + 60) - 30; c.y = (c.y + H + 40) % (H + 40) - 20;
+  }
+  const w = weatherNow(t);
+  for (const d of drops) {
+    if (w === "rain") { d.y += 520 * dt; d.x += 40 * dt; }
+    else if (w === "snow") { d.y += 45 * dt; d.x += Math.sin(t / 900 + d.y / 50) * 15 * dt; }
+    if (d.y > H) { d.y -= H + 10; d.x = Math.random() * W; }
+    if (d.x > W) d.x -= W;
+  }
+}
+
+function glyphOf(c, t) {
+  const g = GLYPHS[c.kind] || ["o"], frame = Math.floor(t / 400 + c.phase) % g.length;
+  return c.vx < 0 && g.length === 1 ? g[0].split("").reverse().join("") : g[frame];
+}
+
+function draw(t) {
+  const p = palette(), fontPx = 14 * settings.size * Math.sqrt(settings.detail / 1.1);
+  ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = "middle"; ctx.textAlign = "center";
+
+  const w = weatherNow(t);
+  if (w !== "clear") {
+    ctx.fillStyle = p.weather; ctx.font = `${Math.round(fontPx * 0.9)}px ui-monospace, Consolas, monospace`;
+    for (const d of drops) ctx.fillText(w === "rain" ? "|" : "*", d.x, d.y);
+  }
+  ctx.font = `${Math.round(fontPx)}px ui-monospace, Consolas, monospace`;
+  critters.forEach((c, i) => { ctx.fillStyle = i % 3 ? p.ink : p.accent; ctx.fillText(glyphOf(c, t), c.x, c.y); });
+
+  // Header: the current show and a settings summary.
+  const pick = showList[showAt] || "";
+  ctx.fillStyle = p.ink; ctx.textAlign = "left"; ctx.textBaseline = "top";
+  ctx.font = "bold 28px system-ui, Segoe UI, sans-serif";
+  ctx.fillText(`STUB — ${showLabel(pick)}`, 18, 16);
+  ctx.font = "13px ui-monospace, Consolas, monospace";
+  ctx.fillText(summary(), 18, 52);
+  ctx.fillText(`${measured.fps.toFixed(0)} fps · ${measured.frameMs.toFixed(2)} ms/frame · ${critters.length} critters · show ${showAt + 1}/${showList.length}`, 18, 70);
+}
+
+function summary() {
+  const s = settings, pct = Math.round(s.volume * 100);
+  return [
+    showLabel(s.show), s.cycle ? `every ${s.cycle} min` : "no cycle", s.theme + (isDark() ? " (dark)" : " (light)"),
+    s.weather, s.mood, `dens ×${s.density.toFixed(2)}`, `speed ×${s.speed.toFixed(2)}`, `size ×${s.size.toFixed(2)}`,
+    `detail ${s.detail.toFixed(2)}`, s.fps ? `${s.fps} fps cap` : "uncapped", `pointer ${s.pointer}`, `glyphs ${s.glyphs}`,
+    s.renderer, s.sound ? `sound on (vol ${pct}%)` : "sound off",
+  ].join(" · ");
+}
+
+// rAF loop with an fps cap and real measurements.
+const measured = { fps: 0, frameMs: 0 };
+let lastFrame = 0, lastTick = performance.now(), frames = 0, workMs = 0, windowStart = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const minGap = settings.fps ? 1000 / settings.fps : 0;
+  if (minGap && now - lastFrame < minGap - 1) return;
+  lastFrame = now;
+  const dt = Math.min(0.1, (now - lastTick) / 1000); lastTick = now;
+  const t0 = performance.now();
+  step(dt, Date.now());
+  draw(Date.now());
+  workMs += performance.now() - t0; frames++;
+  if (now - windowStart >= 1000) {
+    measured.fps = (frames * 1000) / (now - windowStart);
+    measured.frameMs = workMs / frames; // time spent drawing one frame
+    frames = 0; workMs = 0; windowStart = now;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Exports.
+// ---------------------------------------------------------------------------
+function exportText(cols = 80, rows = 24) {
+  const grid = Array.from({ length: rows }, () => Array(cols).fill(" "));
+  const put = (x, y, s) => {
+    const r = Math.floor((y / H) * rows); let c = Math.floor((x / W) * cols - s.length / 2);
+    if (r < 0 || r >= rows) return;
+    for (const ch of s) { if (c >= 0 && c < cols) grid[r][c] = ch; c++; }
+  };
+  const w = weatherNow(Date.now());
+  if (w !== "clear") for (const d of drops.slice(0, 120)) put(d.x, d.y, w === "rain" ? "|" : "*");
+  for (const c of critters) put(c.x, c.y, glyphOf(c, Date.now()));
+  return grid.map((r) => r.join("").replace(/\s+$/, "")).join("\n");
+}
+
+// --- GIF89a encoder (pure: copied verbatim into a node test) ---------------
+// BEGIN GIF ENCODER
+/**
+ * Encode an animated GIF. palette: [[r,g,b], ...] (padded to a power of two,
+ * at least 4); frames: arrays of palette indices, width*height each;
+ * delayCs: hundredths of a second per frame. Returns a Uint8Array.
+ */
+function encodeGIF(width, height, palette, frames, delayCs) {
+  let bits = 2;
+  while ((1 << bits) < palette.length) bits++;
+  const out = [];
+  const u8 = (b) => out.push(b & 255), u16 = (v) => { u8(v); u8(v >> 8); }, str = (s) => { for (const ch of s) u8(ch.charCodeAt(0)); };
+  str("GIF89a"); u16(width); u16(height);
+  u8(0x80 | 0x70 | (bits - 1)); u8(0); u8(0); // global table, 8-bit colour resolution
+  for (let i = 0; i < 1 << bits; i++) { const c = palette[i] || [0, 0, 0]; u8(c[0]); u8(c[1]); u8(c[2]); }
+  u8(0x21); u8(0xff); u8(11); str("NETSCAPE2.0"); u8(3); u8(1); u16(0); u8(0); // loop forever
+  for (const px of frames) {
+    u8(0x21); u8(0xf9); u8(4); u8(0x04); u16(delayCs); u8(0); u8(0); // graphic control: do not dispose
+    u8(0x2c); u16(0); u16(0); u16(width); u16(height); u8(0);       // image descriptor, no local table
+    u8(bits);                                                         // LZW minimum code size
+    const data = lzwEncode(px, bits);
+    for (let i = 0; i < data.length; i += 255) {
+      const n = Math.min(255, data.length - i);
+      u8(n); for (let j = 0; j < n; j++) u8(data[i + j]);
+    }
+    u8(0);
+  }
+  u8(0x3b);
+  return Uint8Array.from(out);
+}
+
+/** GIF-flavoured variable-width LZW, LSB-first bit packing. */
+function lzwEncode(indices, minCode) {
+  const clear = 1 << minCode, eoi = clear + 1, out = [];
+  let size = minCode + 1, nextCode = eoi + 1, table = new Map(), acc = 0, nbits = 0;
+  const emit = (code) => {
+    acc |= code << nbits; nbits += size;
+    while (nbits >= 8) { out.push(acc & 255); acc >>>= 8; nbits -= 8; }
+  };
+  emit(clear);
+  let prefix = indices[0];
+  for (let i = 1; i < indices.length; i++) {
+    const k = indices[i], key = (prefix << 8) | k, hit = table.get(key);
+    if (hit !== undefined) { prefix = hit; continue; }
+    emit(prefix);
+    if (nextCode === 4096) { // table full: start over
+      emit(clear); table = new Map(); size = minCode + 1; nextCode = eoi + 1;
+    } else {
+      if (nextCode >= 1 << size) size++;
+      table.set(key, nextCode++);
+    }
+    prefix = k;
+  }
+  emit(prefix); emit(eoi);
+  if (nbits > 0) out.push(acc & 255);
+  return out;
+}
+// END GIF ENCODER
+
+const hexRGB = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+function toBase64(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** A small 64×40 animation of the current picture, one frame per 0.25 s. */
+async function exportGIF(seconds = 3) {
+  await new Promise((r) => setTimeout(r, 500)); // pretend encoding takes a moment
+  const gw = 64, gh = 40, n = Math.max(1, Math.min(16, Math.round((Number(seconds) || 3) / 0.25)));
+  const dark = isDark(), dice = settings.mood === "dice";
+  const pal = [hexRGB(dark ? "#06070c" : "#f6f3ec"), hexRGB(dark ? "#e6e8f0" : "#1c1a17"),
+    dice ? [220, 120, 40] : dark ? [90, 180, 230] : [170, 70, 30], hexRGB(dark ? "#7f8fb0" : "#7c8794")];
+  const sp = settings.speed * moodSpeed(), w = weatherNow(Date.now()), frames = [];
+  for (let f = 0; f < n; f++) {
+    const px = new Uint8Array(gw * gh), t = f * 0.25;
+    const plot = (x, y, ci) => {
+      const gx = Math.floor((((x % W) + W) % W) / W * gw), gy = Math.floor((((y % H) + H) % H) / H * gh);
+      px[gy * gw + gx] = ci; if (gx + 1 < gw) px[gy * gw + gx + 1] = ci;
+    };
+    if (w !== "clear") for (const d of drops.slice(0, 80)) plot(d.x + (w === "rain" ? 40 : 0) * t, d.y + (w === "rain" ? 520 : 45) * t, 3);
+    critters.forEach((c, i) => plot(c.x + c.vx * sp * t, c.y + c.vy * sp * t, i % 3 ? 1 : 2));
+    frames.push(px);
+  }
+  return "data:image/gif;base64," + toBase64(encodeGIF(gw, gh, pal, frames, 25));
+}
+
+// ---------------------------------------------------------------------------
+// The API.
+// ---------------------------------------------------------------------------
+window.asciiZoo = {
+  version: 1,
+  get: () => ({ ...settings }),
+  apply,
+  choices: () => ({
+    shows: SHOWS.map((s) => ({ ...s })), themes: THEMES, weathers: WEATHERS, moods: MOODS,
+    pointers: POINTERS, glyphs: GLYPH_MODES, renderers: RENDERERS,
+    cycleChoices: [...CYCLE_CHOICES], fpsChoices: [...FPS_CHOICES],
+    limits: JSON.parse(JSON.stringify(LIMITS)), defaults: { ...DEFAULTS },
+  }),
+  next,
+  exportPNG: async () => canvas.toDataURL("image/png"),
+  exportText: () => exportText(),
+  exportGIF,
+  stats: () => ({ fps: Math.round(measured.fps * 10) / 10, frameMs: Math.round(measured.frameMs * 100) / 100, detail: settings.detail }),
+  onChange(fn) { if (typeof fn === "function") listeners.add(fn); return () => listeners.delete(fn); },
+};
+
+// ---------------------------------------------------------------------------
+// Start up.
+// ---------------------------------------------------------------------------
+window.addEventListener("resize", resize);
+window.addEventListener("pointermove", (e) => { pointer = { x: e.clientX, y: e.clientY }; });
+window.addEventListener("pointerleave", () => { pointer = null; });
+document.addEventListener("mouseleave", () => { pointer = null; });
+setShow();
+resize();
+logLine(`stub ready (renderer ${settings.renderer}${window.chrome?.webview ? ", WebView2" : ", no host"})`);
+requestAnimationFrame((now) => {
+  loop(now);
+  // After the first frame, so the host's message handler is surely attached.
+  setTimeout(() => post({ type: "asciizoo:ready", settings: { ...settings } }), 0);
+});
+</script>
+</body>
+</html>

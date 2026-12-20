@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>AsciiZoo</RootNamespace>
+    <AssemblyName>AsciiZoo</AssemblyName>
+    <ApplicationIcon>Assets\AsciiZoo.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>ascii-zoo</Product>
+    <Description>ascii-zoo: animals drawn as ASCII, with every option in a sidebar.</Description>
+    <Copyright>MIT License</Copyright>
+    <Version>0.1.0</Version>
+    <!-- One runtime identifier so the WebView2 loader lands beside the app (and in the single file). -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <WallpaperPage>$(MSBuildThisFileDirectory)..\..\dist-wallpaper\ascii-zoo-wallpaper.html</WallpaperPage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\AsciiZoo.ico" />
+    <!-- The animals: the wallpaper page, next to the app when it's built... -->
+    <Content Include="$(WallpaperPage)" Link="web\ascii-zoo-wallpaper.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Visible="false" />
+    <!-- ...and inside it, so a published single AsciiZoo.exe carries its own copy. -->
+    <EmbeddedResource Include="$(WallpaperPage)" LogicalName="web/ascii-zoo-wallpaper.html" Visible="false" />
+  </ItemGroup>
+
+  <Target Name="CheckWallpaperPage" BeforeTargets="BeforeBuild;CollectPackageReferences">
+    <Error Condition="!Exists('$(WallpaperPage)')"
+           Text="The wallpaper page is missing ($(WallpaperPage)): run npm run build:wallpaper first (in the repository folder), then build again." />
+  </Target>
+
+</Project>

@@ -1,0 +1,80 @@
+<Window x:Class="AsciiZoo.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="ascii-zoo"
+        Icon="pack://application:,,,/Assets/AsciiZoo.ico"
+        Width="1280" Height="800" MinWidth="640" MinHeight="420"
+        Background="{DynamicResource Brush.WindowBg}"
+        FontFamily="{StaticResource Font.UI}"
+        Foreground="{DynamicResource Brush.Text}"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display">
+  <Grid x:Name="Root">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition x:Name="RailColumn" Width="Auto" />
+      <ColumnDefinition x:Name="SidebarColumn" Width="316" MinWidth="0" MaxWidth="520" />
+      <ColumnDefinition x:Name="SplitterColumn" Width="Auto" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <!-- The rail: always there (except full screen), to open the sidebar and the like. -->
+    <Border x:Name="Rail" Grid.Column="0" Width="52" Background="{DynamicResource Brush.Rail}"
+            BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,1,0">
+      <DockPanel Margin="0,8">
+        <StackPanel DockPanel.Dock="Top" HorizontalAlignment="Center">
+          <Button x:Name="SidebarButton" Style="{StaticResource Button.Icon}" Content="&#xE700;"
+                  Click="SidebarButton_Click" Margin="0,0,0,4"
+                  AutomationProperties.Name="Hide or show the sidebar" ToolTip="Sidebar (Ctrl+B)" />
+          <Button x:Name="NextButton" Style="{StaticResource Button.Icon}" Content="&#xE893;"
+                  Click="Next_Click" Margin="0,0,0,4"
+                  AutomationProperties.Name="Next scene or animal" ToolTip="Next (Ctrl+N)" />
+          <Button x:Name="FullScreenButton" Style="{StaticResource Button.Icon}" Content="&#xE740;"
+                  Click="FullScreen_Click"
+                  AutomationProperties.Name="Full screen" ToolTip="Full screen (F11)" />
+        </StackPanel>
+        <Image DockPanel.Dock="Bottom" Source="pack://application:,,,/Assets/AsciiZoo.ico" Width="24" Height="24"
+               VerticalAlignment="Bottom" Opacity="0.9" AutomationProperties.Name="ascii-zoo" />
+      </DockPanel>
+    </Border>
+
+    <!-- The sidebar: every option, built from what the page says it can do. -->
+    <Border x:Name="Sidebar" Grid.Column="1" Background="{DynamicResource Brush.Sidebar}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="20,18,16,10">
+          <TextBlock Text="ascii-zoo" Style="{StaticResource Text.Title}" />
+          <TextBlock x:Name="StatusText" Text="Starting…" Style="{StaticResource Text.Caption}" Margin="0,2,0,0"
+                     AutomationProperties.LiveSetting="Polite" />
+          <Border x:Name="Notice" Visibility="Collapsed" Margin="0,12,0,0" Padding="12,10" CornerRadius="8"
+                  Background="{DynamicResource Brush.InfoBg}" BorderBrush="{DynamicResource Brush.InfoBorder}" BorderThickness="1">
+            <TextBlock x:Name="NoticeText" TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource Brush.InfoText}"
+                       AutomationProperties.LiveSetting="Assertive" />
+          </Border>
+        </StackPanel>
+        <ScrollViewer x:Name="SidebarScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      Focusable="False" PanningMode="VerticalOnly">
+          <StackPanel x:Name="Sections" Margin="12,0,10,16" />
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+
+    <GridSplitter x:Name="Splitter" Grid.Column="2" Width="5" ResizeBehavior="PreviousAndNext" ResizeDirection="Columns"
+                  Background="Transparent" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,1,0"
+                  Focusable="False" DragCompleted="Splitter_DragCompleted" Cursor="SizeWE"
+                  AutomationProperties.Name="Sidebar width" />
+
+    <!-- The animals. -->
+    <Grid x:Name="Stage" Grid.Column="3" Background="{DynamicResource Brush.WindowBg}">
+      <wv2:WebView2 x:Name="Web" Visibility="Hidden" />
+      <Border x:Name="Problem" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+              MaxWidth="520" Margin="24" Padding="28,24" Style="{StaticResource Card}">
+        <StackPanel>
+          <TextBlock x:Name="ProblemTitle" Style="{StaticResource Text.Title}" TextWrapping="Wrap" Margin="0,0,0,10" />
+          <TextBlock x:Name="ProblemText" Style="{StaticResource Text.Caption}" FontSize="13.5" Margin="0,0,0,16" />
+          <Button x:Name="ProblemButton" Style="{StaticResource Button.Accent}" HorizontalAlignment="Left"
+                  Click="ProblemButton_Click" Visibility="Collapsed" />
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

@@ -108,6 +108,7 @@ export class AnimalEngine {
   private resizeObserver: ResizeObserver;
   private intersectionObserver: IntersectionObserver;
   private disposed = false;
+  private halted = false;
   private rect = { left: 0, top: 0 };
 
   private readonly cursorState: Cursor = { x: 0, y: 0, active: false, mode: "off", strength: 1 };
@@ -429,6 +430,18 @@ export class AnimalEngine {
     this.quality.setTarget(this.cap);
   }
 
+  /** Whether it's paused (see the setter). */
+  get paused() {
+    return this.halted;
+  }
+
+  /** Stop animating, the last frame staying on screen, until set back to false (e.g. while a wallpaper is covered). */
+  set paused(on: boolean) {
+    if (on === this.halted) return;
+    this.halted = on;
+    this.schedule();
+  }
+
   get autoQuality() {
     return this.quality.enabled;
   }
@@ -590,7 +603,7 @@ export class AnimalEngine {
 
   private schedule() {
     cancelAnimationFrame(this.raf);
-    if (this.disposed || !this.visible || this.reducedMotion.matches) return;
+    if (this.disposed || !this.visible || this.halted || this.reducedMotion.matches) return;
     this.last = performance.now();
     // After a pause the first gaps say nothing about the load.
     this.quality.reset();
